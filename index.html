@@ -1062,7 +1062,7 @@ function setupConn(conn) {
   if (P.conn && P.conn !== conn) { try { P.conn.close(); } catch (_) {} }
   P.conn = conn;
   setTimeout(() => watchIce(P, conn.peerConnection), 0);
-  conn.on('open', () => { conn.send({ t: 'hello', name: S.name, joinedAt: S.joinedAt, state: myState(), photo: myPhoto() }); renderHeader(); });
+  conn.on('open', () => { conn.send({ t: 'hello', name: S.name, kid: S.karyawanId, joinedAt: S.joinedAt, state: myState(), photo: myPhoto() }); renderHeader(); });
   conn.on('data', d => { try { onData(P, d); } catch (e) { console.warn(e); } });
   conn.on('close', () => { if (P.conn === conn) removePeer(P.id); });
   conn.on('error', () => {});
@@ -1080,8 +1080,16 @@ function watchIce(P, pc) {
   if (!pc || pc._watched) return; pc._watched = true;
   const upd = () => {
     const st = pc.iceConnectionState;
-    if (st === 'connected' || st === 'completed') { P.failed = false; }
-    if (st === 'failed') {
+    if (st === 'connected' || st === 'completed') { P.failed = false; P.wasConnected = true; clearTimeout(P.dropT); }
+    if (P.wasConnected && (st === 'disconnected' || st === 'failed' || st === 'closed')) {
+      clearTimeout(P.dropT);
+      // tunggu sebentar: koneksi yang tersendat sesaat biasanya pulih sendiri
+      P.dropT = setTimeout(() => {
+        if (S.peers.get(P.id) === P && ['disconnected', 'failed', 'closed'].includes(pc.iceConnectionState)) removePeer(P.id);
+      }, st === 'disconnected' ? 12000 : 2000);
+      return;
+    }
+    if (st === 'failed' && !P.wasConnected) {
       if (!P.failed && !S.left) {
         P.failed = true;
         toast('Koneksi ke ' + (P.name || 'peserta') + ' gagal. ' + (S.hasTurn ? 'Jaringan sangat ketat, coba ganti jaringan.' : 'Jaringan memblokir koneksi langsung, TURN server belum dipasang.'), 7000);
@@ -1098,7 +1106,7 @@ function attachRemote(P) {
 }
 function removePeer(id, silent) {
   const P = S.peers.get(id); if (!P) return;
-  S.peers.delete(id);
+  S.peers.delete(id); clearTimeout(P.dropT);
   try { P.conn && P.conn.close(); } catch (_) {}
   try { P.call && P.call.close(); } catch (_) {}
   P.audio.srcObject = null; P.audio.remove();
@@ -1153,6 +1161,9 @@ function onData(P, d) {
     case 'hello': {
       const first = !P.hello;
       P.photo = safeImg(d.photo);
+      P.kid = d.kid != null ? String(d.kid) : '';
+      // Orang yang sama masuk ulang (refresh / pindah perangkat): buang sambungan lamanya
+      if (P.kid) S.peers.forEach(Q => { if (Q !== P && Q.kid === P.kid && (Q.joinedAt || '') <= (d.joinedAt || '')) removePeer(Q.id, true); });
       P.name = String(d.name || 'Peserta').slice(0, 60); P.joinedAt = d.joinedAt || P.joinedAt; P.state = { ...P.state, ...d.state }; P.hello = true;
       if (first && P.joinedAt > S.joinedAt) sysMsg(P.name + ' bergabung');
       if (first && P.joinedAt > S.joinedAt && isHostMe()) P.conn.send({ t: 'history', chats: S.chats.slice(-50), notes: S.notes });
@@ -1857,6 +1868,11 @@ async function heartbeat() {
   try {
     const r = await api('ping', { attendId: S.attendId });
     if (r.status === 'Selesai') { leaveRoom({ endedBy: 'host' }); return; }
+    // Buang peserta yang menurut server sudah keluar / tergantikan sesi baru
+    if (Array.isArray(r.peers)) {
+      const live = new Set(r.peers.map(p => p.peerId));
+      S.peers.forEach(P => { if (!live.has(P.id) && Date.now() - P.since > 45000) removePeer(P.id); });
+    }
     // Sambung ulang ke peserta lama yang belum tersambung
     (r.peers || []).forEach(p => {
       const P = S.peers.get(p.peerId);
