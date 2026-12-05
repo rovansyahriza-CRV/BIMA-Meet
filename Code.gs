@@ -125,6 +125,7 @@ const ACTIONS = {
   searchKaryawan: searchKaryawan_,
   createMeeting: createMeeting_,
   listMyMeetings: listMyMeetings_,
+  listUpcoming: listUpcoming_,
   cancelMeeting: cancelMeeting_,
   checkRoom: checkRoom_,
   join: join_,
@@ -188,6 +189,28 @@ function listMyMeetings_(r) {
     })
     .sort(function (a, b) { return a.scheduledAt < b.scheduledAt ? -1 : 1; });
   return { ok: true, name: user.nama, rows: rows };
+}
+
+// Daftar publik untuk halaman depan: meeting terjadwal (14 hari ke depan) dan yang sedang berlangsung
+function listUpcoming_() {
+  const now = Date.now(), until = now + 14 * 86400000;
+  const staleLimit = now - CFG.STALE_MENIT * 60000;
+  const live = {};
+  sheet_(SH.HADIR).getDataRange().getValues().slice(1).forEach(function (h) {
+    if (!h[H.OUT] && new Date(h[H.SEEN]).getTime() >= staleLimit) live[norm_(h[H.CODE])] = (live[norm_(h[H.CODE])] || 0) + 1;
+  });
+  const rows = [];
+  sheet_(SH.MEETING).getDataRange().getValues().slice(1).forEach(function (x) {
+    const st = x[M.STATUS], code = norm_(x[M.CODE]);
+    const sched = new Date(x[M.SCHED] || x[M.CREATED]).getTime(), dur = Number(x[M.DUR]) || 60;
+    if (st === 'Aktif' && live[code]) {
+      rows.push({ room: x[M.CODE], title: x[M.TITLE], host: x[M.HOST], status: 'Aktif', scheduledAt: iso_(x[M.STARTED] || x[M.SCHED]), duration: dur, active: live[code] });
+    } else if (st === 'Terjadwal' && sched + dur * 60000 >= now && sched <= until) {
+      rows.push({ room: x[M.CODE], title: x[M.TITLE], host: x[M.HOST], status: 'Terjadwal', scheduledAt: iso_(x[M.SCHED]), duration: dur, active: 0 });
+    }
+  });
+  rows.sort(function (a, b) { return a.status !== b.status ? (a.status === 'Aktif' ? -1 : 1) : (a.scheduledAt < b.scheduledAt ? -1 : 1); });
+  return { ok: true, rows: rows.slice(0, 50) };
 }
 
 function cancelMeeting_(r) {

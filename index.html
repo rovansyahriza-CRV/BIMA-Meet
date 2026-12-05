@@ -89,6 +89,17 @@ a.btn{color:var(--text)}
 .picked{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--orsoft);border:1px solid var(--or)}
 .picked .grow div:first-child{font-weight:600;color:var(--ortext)}
 .hint{font-size:12px;color:var(--muted);line-height:1.5}
+.sched-panel{border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;min-height:420px;max-height:min(640px,75vh)}
+.sched-panel .sp-head{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.sched-panel .sp-head h2{margin:0;font-size:17px}
+.sched-panel .sp-body{flex-grow:1;overflow-y:auto;padding:8px 18px 16px}
+.sp-day{font-size:12px;font-weight:700;color:var(--or);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px}
+.sp-item{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);margin-bottom:8px}
+.sp-item.clash{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.sp-time{min-width:86px;font-weight:700;font-size:14px}
+.sp-time div:last-child{font-size:11px;font-weight:500;color:var(--muted)}
+.sp-item .btn{min-height:34px;padding:6px 12px;font-size:12px}
+.clash-warn{color:#FCD34D}
 input[type=date],input[type=time]{color-scheme:dark;cursor:pointer}
 input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.85}
 .sched-info{padding:10px 12px;border-radius:10px;background:var(--orsoft);color:var(--ortext);font-size:13px;line-height:1.5}
@@ -231,7 +242,12 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
   </header>
   <div class="lobby-body">
     <div class="preview-col">
-      <div class="preview">
+      <div class="sched-panel hidden" id="schedPanel">
+        <div class="sp-head"><div class="grow"><h2>Jadwal Meeting</h2><div class="muted small">Terjadwal 14 hari ke depan &amp; yang sedang berlangsung</div></div>
+          <button class="btn ghost" type="button" id="bSpRefresh" style="min-height:36px;padding:6px 12px;font-size:12px">Muat ulang</button></div>
+        <div class="sp-body" id="spBody"><div class="muted small" style="padding:12px 0">Memuat jadwal…</div></div>
+      </div>
+      <div class="preview" id="previewBox">
         <video id="pv" class="mirror hidden" playsinline muted autoplay></video>
         <div id="pvAvatar" class="pv-avatar">
           <div class="avatar big" id="pvInit">?</div>
@@ -242,7 +258,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
           <button id="pvCam" class="pill" type="button"></button>
         </div>
       </div>
-      <div class="meter-row">
+      <div class="meter-row" id="meterRow">
         <span class="muted" style="min-width:70px">Mikrofon</span>
         <div class="meter"><div id="pvMeter"></div></div>
         <span class="muted small" id="pvMicState">Bicara untuk tes</span>
@@ -542,6 +558,13 @@ function mockApi(action, d) {
         db.meetings[normRoom(room)] = { room, title: d.title, host: u.nama, hostId: u.id, status, created: now, started: d.scheduledAt ? '' : now, sched, duration: d.duration || 60, agenda: d.agenda || '', max: 15 }; save();
         return Promise.resolve({ ok: true, room, title: d.title, host: u.nama, status, scheduledAt: sched, duration: d.duration || 60 });
       }
+      case 'listUpcoming': {
+        const live = {}; db.hadir.forEach(h => { if (!h.out && Date.now() - new Date(h.seen) < 180000) live[normRoom(h.room)] = (live[normRoom(h.room)] || 0) + 1; });
+        const rows = Object.values(db.meetings).filter(m => (m.status === 'Aktif' && live[normRoom(m.room)]) || (m.status === 'Terjadwal' && new Date(m.sched).getTime() + (m.duration || 60) * 60000 >= Date.now()))
+          .map(m => ({ room: m.room, title: m.title, host: m.host, status: m.status, scheduledAt: m.status === 'Aktif' ? (m.started || m.sched) : m.sched, duration: m.duration || 60, active: live[normRoom(m.room)] || 0 }))
+          .sort((a, b) => a.status !== b.status ? (a.status === 'Aktif' ? -1 : 1) : (a.scheduledAt < b.scheduledAt ? -1 : 1));
+        return Promise.resolve({ ok: true, rows });
+      }
       case 'listMyMeetings': {
         const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah (mode uji: PIN 123456)');
         return Promise.resolve({ ok: true, name: u.nama, rows: Object.values(db.meetings).filter(m => m.hostId === u.id && (m.status === 'Terjadwal' || m.status === 'Aktif'))
@@ -690,6 +713,9 @@ function setLobbyTab(t) {
   $('#tabJoin').classList.toggle('active', t === 'join'); $('#tabCreate').classList.toggle('active', t === 'create');
   $('#fJoin1').classList.toggle('hidden', t !== 'join'); $('#fJoin2').classList.add('hidden'); $('#fCreate').classList.toggle('hidden', t !== 'create');
   lobbyErr(''); renderPreview();
+  $('#schedPanel').classList.toggle('hidden', t !== 'create');
+  $('#previewBox').classList.toggle('hidden', t === 'create'); $('#meterRow').classList.toggle('hidden', t === 'create');
+  if (t === 'create') loadUpcoming();
 }
 
 /* ---------- pemilih nama karyawan (Fusion4) ---------- */
@@ -842,14 +868,66 @@ function setCreateMode(m) {
     const p = n => String(n).padStart(2, '0');
     $('#cDate').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); $('#cTime').value = '09:00';
   }
-  if (m === 'sched') renderWhen();
+  if (m === 'sched') renderWhen(); else { $('#cWhen').textContent = ''; renderUpcoming(); }
   if (m === 'sched') { const t = new Date(); const p = n => String(n).padStart(2, '0'); $('#cDate').min = t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()); }
 }
+let upcoming = [];
+async function loadUpcoming() {
+  const body = $('#spBody');
+  if (!upcoming.length) body.innerHTML = '<div class="muted small" style="padding:12px 0">Memuat jadwal…</div>';
+  try { upcoming = (await api('listUpcoming', {})).rows || []; renderUpcoming(); }
+  catch (e) { body.innerHTML = '<div class="muted small" style="padding:12px 0">Gagal memuat jadwal: ' + esc(e.message) + '</div>'; }
+}
+function dayLabel(d) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const d0 = new Date(d); d0.setHours(0, 0, 0, 0);
+  const diff = Math.round((d0 - t0) / 86400000);
+  if (diff === 0) return 'Hari ini';
+  if (diff === 1) return 'Besok';
+  return d0.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function clashList() {
+  if (createMode !== 'sched' || !$('#cDate').value || !$('#cTime').value) return [];
+  const st = new Date($('#cDate').value + 'T' + $('#cTime').value).getTime(), en = st + Number($('#cDur').value) * 60000;
+  return upcoming.filter(m => { const a = new Date(m.scheduledAt).getTime(), b = a + m.duration * 60000; return st < b && a < en; });
+}
+function renderUpcoming() {
+  const body = $('#spBody'), clashes = new Set(clashList().map(m => m.room));
+  if (!upcoming.length) { body.innerHTML = '<div class="muted" style="padding:24px 0;text-align:center;line-height:1.6">Belum ada meeting terjadwal.<br><span class="small">Jadwal yang dibuat akan muncul di sini.</span></div>'; return; }
+  let html = '', last = '';
+  upcoming.forEach((m, i) => {
+    const live = m.status === 'Aktif', a = new Date(m.scheduledAt), b = new Date(a.getTime() + m.duration * 60000);
+    const lbl = live ? 'Sedang berlangsung' : dayLabel(a);
+    if (lbl !== last) { html += `<div class="sp-day">${esc(lbl)}</div>`; last = lbl; }
+    const hh = d => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    html += `<div class="sp-item${clashes.has(m.room) ? ' clash' : ''}">
+      <div class="sp-time"><div>${live ? '● Live' : hh(a)}</div><div>${live ? m.active + ' peserta' : 's/d ' + hh(b)}</div></div>
+      <div class="grow" style="min-width:0"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.title)}</div>
+        <div class="muted small">Host: ${esc(m.host)} · ${esc(fmtDur(m.duration))}${clashes.has(m.room) ? ' · <span class="clash-warn">bentrok dengan jadwal Anda</span>' : ''}</div></div>
+      <button class="btn ${live ? 'primary' : 'ghost'}" type="button" data-join="${i}">Gabung</button></div>`;
+  });
+  body.innerHTML = html;
+}
+$('#spBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-join]'); if (!b) return;
+  const m = upcoming[Number(b.dataset.join)];
+  setLobbyTab('join'); $('#jRoom').value = m.room; $('#fJoin1').requestSubmit();
+});
+$('#bSpRefresh').onclick = loadUpcoming;
+
 function renderWhen() {
   const d = $('#cDate').value, t = $('#cTime').value;
+  const cl = clashList();
+  renderUpcoming();
+  $('#cWhen').innerHTML = '';
   $('#cWhen').textContent = d ? new Date(d + 'T' + (t || '00:00')).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', ...(t ? { hour: '2-digit', minute: '2-digit' } : {}) }) + (t ? ' ' + (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Makassar' ? 'WITA' : '') : '') : '';
+  if (cl.length) {
+    const w = document.createElement('div'); w.className = 'clash-warn'; w.style.marginTop = '4px';
+    w.textContent = '⚠ Bentrok dengan: ' + cl.map(m => m.title + ' (' + m.host + ')').join(', ') + '. Tetap bisa dijadwalkan.';
+    $('#cWhen').appendChild(w);
+  }
 }
-$('#cDate').addEventListener('input', renderWhen); $('#cTime').addEventListener('input', renderWhen);
+$('#cDate').addEventListener('input', renderWhen); $('#cTime').addEventListener('input', renderWhen); $('#cDur').addEventListener('change', renderWhen);
 // Klik di mana saja pada kolom tanggal/jam langsung membuka kalender / pemilih jam
 document.addEventListener('click', e => {
   const el = e.target;
@@ -883,7 +961,7 @@ $('#fCreate').onsubmit = async e => {
   try {
     const r = await api('createMeeting', { title, ...cr, ...extra });
     if (r.status === 'Terjadwal') {
-      showScheduledModal({ ...r, agenda: extra.agenda });
+      showScheduledModal({ ...r, agenda: extra.agenda }); loadUpcoming();
       $('#cTitle').value = ''; $('#cAgenda').value = '';
     } else await enterRoom({ room: r.room, ...cr, created: true });
   } catch (err) { lobbyErr(err.message || String(err)); }

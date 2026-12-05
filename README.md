@@ -91,6 +91,8 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 4. Kode room dan link undangan muncul. Untuk meeting terjadwal, tersedia tombol **Google Calendar** dan **Unduh .ics** supaya jadwal masuk ke kalender beserta pengingat 15 menit sebelumnya.
 5. **Lihat jadwal meeting saya** (isi nama dan PIN dulu) menampilkan meeting terjadwal dan yang sedang berlangsung milik Anda, dengan tombol **Masuk**, **Salin undangan**, dan **Batalkan**.
 
+**Jadwal Meeting di halaman depan:** di tab Buat Meeting Baru, panel kiri menampilkan meeting terjadwal 14 hari ke depan dan yang sedang berlangsung (judul, jam, host). Kalau jadwal baru bentrok dengan yang sudah ada, muncul peringatan, tapi tetap bisa dijadwalkan. Tombol **Gabung** langsung membuka form gabung untuk room itu.
+
 **Aturan meeting terjadwal**
 - Peserta bisa masuk mulai **15 menit sebelum jadwal**. Kalau lebih awal, mereka akan diberi tahu jam bukanya.
 - Pembuat meeting dan karyawan dengan PIC `MEET`/`ALL` bisa membuka room lebih awal.
