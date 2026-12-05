@@ -176,7 +176,7 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .act .no{width:26px;height:26px;border-radius:7px;background:var(--btn);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
 .act textarea.ai{resize:vertical;min-height:38px;line-height:1.4;font-family:inherit}
 .act select.ai{flex:0 0 120px;cursor:pointer}
-.act select.ai.st-Open{color:#FCA5A5}.act select.ai.st-On{color:#FCD34D}.act select.ai.st-Closed{color:#86EFAC}
+.act select.ai.st-Open{color:#FCA5A5}.act select.ai.st-On{color:#FCD34D}.act select.ai.st-Closed{color:#86EFAC}.act select.ai.st-Info{color:#93C5FD}
 .icon-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line2);background:transparent;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .pfoot{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
 .pfoot .btn{flex:1}
@@ -1578,7 +1578,7 @@ function notesChanged() {
 function renderNotesBy() {
   $('#notesBy').textContent = S.notes.ts ? 'Terakhir diubah oleh ' + (S.notes.by === S.name ? 'Anda' : S.notes.by) + ' · ' + fmtTime(new Date(S.notes.ts).toISOString()) + ' · tersinkron ke semua peserta' : 'Semua peserta bisa mengedit · tersinkron otomatis';
 }
-const ITEM_STATUS = ['Open', 'On Progress', 'Closed'];
+const ITEM_STATUS = ['Open', 'On Progress', 'Closed', 'Info'];
 const cleanItemsArr = arr => (Array.isArray(arr) ? arr : []).slice(0, 100).map(x => ({
   topic: String(x.topic || ''), pic: String(x.pic || ''), status: ITEM_STATUS.includes(x.status) ? x.status : 'Open', remarks: String(x.remarks || '') }));
 function applyNotes(n) {
@@ -1846,14 +1846,14 @@ async function exportMom() {
     ag.forEach(l => { if (y > 280) { doc.addPage(); y = 18; } y += 4.6; doc.text(l, M, y); }); y += 8;
     // ---------- hasil pembahasan
     sec('Hasil Pembahasan');
-    const ST = { 'Open': { f: [253, 231, 225], t: [184, 60, 22] }, 'On Progress': { f: [255, 244, 214], t: [138, 90, 0] }, 'Closed': { f: [225, 245, 232], t: [30, 122, 62] } };
+    const ST = { 'Open': { f: [253, 231, 225], t: [184, 60, 22] }, 'On Progress': { f: [255, 244, 214], t: [138, 90, 0] }, 'Closed': { f: [225, 245, 232], t: [30, 122, 62] }, 'Info': { f: [225, 236, 250], t: [30, 78, 140] } };
     doc.autoTable({ ...tbl, startY: y + 1, head: [['No.', 'Topik Bahasan', 'PIC', 'Status', 'Remarks']],
       body: items.length ? items.map((x, i) => [i + 1, x.topic, x.pic || '-', x.status, x.remarks || '-']) : [['-', 'Belum ada topik bahasan', '-', '-', '-']],
       columnStyles: { 0: { cellWidth: 11, halign: 'center' }, 1: { cellWidth: 56 }, 2: { cellWidth: 28 }, 3: { cellWidth: 24, halign: 'center', fontStyle: 'bold' } },
       didParseCell: d => { if (d.section === 'body' && d.column.index === 3 && ST[d.cell.raw]) { d.cell.styles.fillColor = ST[d.cell.raw].f; d.cell.styles.textColor = ST[d.cell.raw].t; } } });
     y = doc.lastAutoTable.finalY + 4;
     doc.setFontSize(7.8); doc.setTextColor(...GREY);
-    doc.text('Status: Open = belum dikerjakan · On Progress = sedang berjalan · Closed = selesai', M, y + 2); y += 10;
+    doc.text('Status: Open = belum dikerjakan · On Progress = sedang berjalan · Closed = selesai · Info = informasi, tanpa tindak lanjut', M, y + 2); y += 10;
     // ---------- tanda tangan
     const sigs = final ? (mom.signatures || []) : [];
     const cols = 3, gap = 5, cw = (CW - gap * (cols - 1)) / cols, ch = 62;

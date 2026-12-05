@@ -34,7 +34,7 @@ const CFG = {
 };
 
 const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ITEMS: 'Pembahasan', SIGN: 'TandaTangan', PROFIL: 'Profil' };
-const STATUS_ITEM = ['Open', 'On Progress', 'Closed'];
+const STATUS_ITEM = ['Open', 'On Progress', 'Closed', 'Info'];
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],

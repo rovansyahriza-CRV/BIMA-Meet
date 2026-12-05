@@ -134,7 +134,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Meeting | Kode Room, Judul, Host, ID Host, Jadwal Mulai, Durasi (menit), Agenda, Maks Peserta, Status (Terjadwal/Aktif/Selesai/Dibatalkan), Dibuat, Dimulai, Selesai |
 | Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif, Jabatan |
 | Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada, Status, Versi, MoM Hash, Difinalisasi Oleh, Difinalisasi Pada |
-| Pembahasan | Kode Room, No, Topik Bahasan, PIC, Status (Open/On Progress/Closed), Remarks, Disimpan Pada |
+| Pembahasan | Kode Room, No, Topik Bahasan, PIC, Status (Open/On Progress/Closed/Info), Remarks, Disimpan Pada |
 | Profil | ID Karyawan, Nama, Foto (gambar kecil ±10–40 KB), Diubah |
 | TandaTangan | Kode Verifikasi, Kode Room, Judul, ID Karyawan, Nama, Jabatan, Waktu, MoM Hash, Versi |
 
