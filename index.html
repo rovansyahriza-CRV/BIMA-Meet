@@ -96,6 +96,18 @@ a.btn{color:var(--text)}
 .mitem .acts .btn{min-height:36px;padding:6px 10px;font-size:12px}
 .st{font-size:11px;padding:2px 7px;border-radius:5px;background:var(--btn);color:var(--muted)}
 .st.live{background:#14361F;color:#4ADE80}
+.mom-box{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:10px;border:1px solid var(--line2);background:var(--card2)}
+.mom-box.final{border-color:#1F6F3A;background:#0F2417}
+.mom-box .t1{font-weight:600}
+.sig-row{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}
+.sig-row .ok{color:#4ADE80;font-weight:600}
+.sig-row .no{color:var(--muted2)}
+.locked .ta,.locked .ai{opacity:.75}
+#verify .vcard{max-width:460px;width:100%;padding:24px;border-radius:16px;background:var(--card);border:1px solid var(--line2);display:flex;flex-direction:column;gap:12px}
+#verify .vbadge{padding:10px 14px;border-radius:10px;font-weight:600}
+#verify .vbadge.ok{background:#14361F;color:#4ADE80}
+#verify .vbadge.bad{background:var(--redsoft);color:var(--redtext)}
+#verify table td{padding:5px 0;vertical-align:top}#verify table td:first-child{color:var(--muted);width:120px}
 .row2>*{flex:1}
 
 /* room */
@@ -242,11 +254,11 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
       </form>
 
       <form id="fJoin2" class="lobby-form hidden" autocomplete="off">
-        <h2>Masuk dengan akun Fusion4</h2>
+        <h2>Masuk dengan PIN Digital Badge</h2>
         <div class="meet-card"><b id="j2Title"></b><span class="muted small" id="j2Info"></span></div>
         <div id="j2Sched" class="sched-info hidden"></div>
         <div class="field picker" id="jPicker"><label for="jEmp">Nama karyawan</label></div>
-        <div class="field"><label for="jPin">PIN Fusion4</label><input id="jPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
+        <div class="field"><label for="jPin">PIN Digital Badge</label><input id="jPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
         <div class="row2">
           <button class="btn ghost" type="button" id="bBack">Kembali</button>
           <button class="btn primary" type="submit" id="bJoin">Gabung Meeting</button>
@@ -273,7 +285,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
           <div class="field"><label for="cAgenda">Agenda (opsional)</label><textarea id="cAgenda" class="input" rows="3" maxlength="2000" placeholder="1. …&#10;2. …" style="resize:vertical;font-size:14px"></textarea></div>
         </div>
         <div class="field picker" id="cPicker"><label for="cEmp">Nama Anda (host)</label></div>
-        <div class="field"><label for="cPin">PIN Fusion4</label><input id="cPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
+        <div class="field"><label for="cPin">PIN Digital Badge</label><input id="cPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
         <div class="hint">Hanya karyawan dengan kode PIC <b>MEET</b> atau <b>ALL</b> di Fusion4 SmartGate yang bisa membuat meeting.</div>
         <button class="btn primary block" type="submit" id="bCreate">Buat &amp; Masuk</button>
         <button class="btn ghost block" type="button" id="bMySched">Lihat jadwal meeting saya</button>
@@ -348,6 +360,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
 
       <div id="pNotes" class="pbody hidden">
         <div class="scroll">
+          <div id="momBox" class="mom-box"></div>
           <div class="muted small" id="notesBy">Semua peserta bisa mengedit · tersinkron otomatis</div>
           <div><div class="sec-t"><label for="nAgenda">Agenda</label></div><textarea id="nAgenda" class="ta" rows="3" placeholder="1. …"></textarea></div>
           <div><div class="sec-t"><label for="nCatatan">Catatan diskusi</label></div><textarea id="nCatatan" class="ta" rows="6" placeholder="Poin-poin pembahasan dan keputusan…"></textarea></div>
@@ -385,6 +398,12 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
     <button class="ctl mob" id="bPanel" type="button" aria-label="Buka panel chat dan notulen"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="unreadM" class="badge hidden"></span></button>
     <button class="ctl leave" id="bLeave" type="button" aria-label="Keluar dari meeting"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="t">Keluar</span></button>
   </footer>
+</section>
+
+<!-- ============ VERIFIKASI TANDA TANGAN ============ -->
+<section id="verify" class="screen hidden">
+  <header class="topbar"><div class="brand"><img data-logo alt="BIMA - Bilal Mitra Aryatama"><span class="app">Meet</span></div><span class="muted small">Verifikasi tanda tangan digital MoM</span></header>
+  <div class="ended"><div class="vcard" id="vCard"><div class="muted">Memeriksa kode verifikasi…</div></div></div>
 </section>
 
 <!-- ============ SELESAI ============ -->
@@ -533,9 +552,30 @@ function mockApi(action, d) {
       case 'leave': { const h = db.hadir.find(x => x.id === d.attendId); if (h && !h.out) { h.out = now; h.dur = Math.round((Date.now() - new Date(h.in)) / 60000); save(); } return Promise.resolve({ ok: true }); }
       case 'attendance': {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
-        return Promise.resolve({ ok: true, rows: db.hadir.filter(x => x.room === h.room).map(x => ({ name: x.name, in: x.in, out: x.out, dur: x.out ? x.dur : '', state: x.out ? 'Keluar' : 'Di room' })) });
+        return Promise.resolve({ ok: true, rows: db.hadir.filter(x => x.room === h.room).map(x => ({ name: x.name, jabatan: (MOCK_EMP.find(e => e.id === x.kid) || {}).kualifikasi || '', in: x.in, out: x.out, dur: x.out ? x.dur : '', state: x.out ? 'Keluar' : 'Di room' })) });
       }
-      case 'saveNotes': { db.notes[normRoom(d.room)] = d; save(); return Promise.resolve({ ok: true, savedAt: now }); }
+      case 'saveNotes': { const h = db.hadir.find(x => x.id === d.attendId); const k = normRoom(h.room); const cur = db.mom && db.mom[k];
+        if (cur && cur.status === 'Final') return fail('MoM sudah difinalisasi. Host perlu klik "Revisi MoM" dulu.');
+        db.notes[k] = d; save(); return Promise.resolve({ ok: true, savedAt: now }); }
+      case 'getMom': case 'finalizeMom': case 'reviseMom': case 'signMom': {
+        const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
+        db.mom = db.mom || {}; db.sigs = db.sigs || []; const k = normRoom(h.room);
+        let st = db.mom[k] || { status: 'Draft', version: 0, hash: '' };
+        if (action === 'finalizeMom') { if (st.status === 'Final') return fail('MoM sudah final.'); st = { status: 'Final', version: st.version + 1, hash: rid() + rid() + rid(), finalBy: h.name, finalAt: now, agenda: d.agenda, catatan: d.catatan, actions: (d.actions || []).filter(a => a.task) }; }
+        if (action === 'reviseMom') st.status = 'Draft';
+        if (action === 'signMom') {
+          if (st.status !== 'Final' || st.hash !== d.hash) return fail('Versi MoM sudah berubah.');
+          if (!db.sigs.some(x => x.room === k && x.kid === h.kid && x.hash === st.hash)) db.sigs.push({ code: 'SIG-' + (rid() + rid()).toUpperCase().slice(0, 10), room: k, title: db.meetings[k].title, kid: h.kid, name: h.name, jabatan: (MOCK_EMP.find(e => e.id === h.kid) || {}).kualifikasi || '', at: now, hash: st.hash, version: st.version });
+        }
+        db.mom[k] = st; save();
+        const signatures = st.status === 'Final' ? db.sigs.filter(x => x.room === k && x.hash === st.hash).map(x => ({ code: x.code, karyawanId: x.kid, name: x.name, jabatan: x.jabatan, signedAt: x.at })) : [];
+        return Promise.resolve({ ok: true, mom: { ...st, signatures } });
+      }
+      case 'verifySign': {
+        const sg = (db.sigs || []).find(x => x.code === String(d.code).toUpperCase()); if (!sg) return fail('Kode verifikasi tidak ditemukan');
+        const st = db.mom[sg.room], valid = st.status === 'Final' && st.hash === sg.hash;
+        return Promise.resolve({ ok: true, sign: { code: sg.code, room: db.meetings[sg.room].room, title: sg.title, name: sg.name, jabatan: sg.jabatan, signedAt: sg.at, version: sg.version, hash: sg.hash, meetingAt: db.meetings[sg.room].started, valid, reason: valid ? 'Tanda tangan sah untuk MoM versi final saat ini.' : 'MoM telah direvisi setelah tanda tangan ini dibuat.' } });
+      }
       case 'endMeeting': {
         const h = db.hadir.find(x => x.id === d.attendId); const m = db.meetings[normRoom(h.room)]; m.status = 'Selesai';
         db.hadir.filter(x => x.room === h.room && !x.out).forEach(x => { x.out = now; x.dur = Math.round((Date.now() - new Date(x.in)) / 60000); }); save();
@@ -630,11 +670,11 @@ const MOCK_EMP = [
   { id: 3, nama: 'Andi Contoh', kualifikasi: 'Supervisor', canHost: true },
   { id: 4, nama: 'Dedi Contoh', kualifikasi: 'Foreman', canHost: false }
 ];
-async function searchKaryawan(q) {
+async function searchKaryawan(q, hostOnly) {
   q = q.trim(); if (q.length < 2) return [];
-  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY) return MOCK_EMP.filter(x => x.nama.toLowerCase().includes(q.toLowerCase()));
+  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY) return MOCK_EMP.filter(x => x.nama.toLowerCase().includes(q.toLowerCase()) && (!hostOnly || x.canHost));
   const res = await fetch(CONFIG.SUPABASE_URL + '/rest/v1/rpc/meet_search_karyawan', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY }, body: JSON.stringify({ p_query: q })
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY }, body: JSON.stringify({ p_query: q, p_host_only: !!hostOnly })
   });
   if (!res.ok) throw new Error('Pencarian nama gagal (' + res.status + ')');
   return (await res.json()).map(x => ({ id: x.id, nama: x.nama, kualifikasi: x.kualifikasi || '', canHost: !!x.can_host }));
@@ -666,7 +706,7 @@ function makePicker(box, inputId, hostOnly) {
     if (q.trim().length < 2) { st.items = []; draw(); return; }
     t = setTimeout(async () => {
       const seq = ++st.seq;
-      try { let r = await searchKaryawan(q); if (hostOnly) r = r.filter(x => x.canHost); if (seq === st.seq) { st.items = r; draw(); } }
+      try { const r = await searchKaryawan(q, hostOnly); if (seq === st.seq) { st.items = r; draw(); } }
       catch (e) { list.innerHTML = `<div class="empty">${esc(e.message)}</div>`; list.classList.remove('hidden'); }
     }, 300);
   });
@@ -756,7 +796,7 @@ $('#fJoin2').onsubmit = async e => {
   e.preventDefault(); lobbyErr('');
   const emp = pickJoin.get(), pin = $('#jPin').value.trim();
   if (!emp) return lobbyErr('Pilih nama Anda dari daftar.');
-  if (!pin) return lobbyErr('Masukkan PIN Fusion4 Anda.');
+  if (!pin) return lobbyErr('Masukkan PIN Digital Badge Anda.');
   busy($('#bJoin'), true, 'Memverifikasi…');
   try { await enterRoom({ room: S.pendingJoin.room, karyawanId: emp.id, pin }); } catch (err) { lobbyErr(err.message || String(err)); }
   busy($('#bJoin'), false);
@@ -781,7 +821,7 @@ $('#mSched').onclick = () => setCreateMode('sched');
 function hostCreds() {
   const emp = pickCreate.get(), pin = $('#cPin').value.trim();
   if (!emp) { lobbyErr('Pilih nama Anda dari daftar.'); return null; }
-  if (!pin) { lobbyErr('Masukkan PIN Fusion4 Anda.'); return null; }
+  if (!pin) { lobbyErr('Masukkan PIN Digital Badge Anda.'); return null; }
   return { karyawanId: emp.id, pin };
 }
 $('#fCreate').onsubmit = async e => {
@@ -887,6 +927,7 @@ async function enterRoom({ room, karyawanId, pin, created }) {
   ensureMeTile();
   j.peers.forEach(p => connectTo(p.peerId, p.name, p.joinedAt));
   if (j.agenda && !S.notes.ts && !S.notes.agenda) { S.notes.agenda = j.agenda; $('#nAgenda').value = j.agenda; }
+  S.mom = { status: 'Draft', version: 0, hash: '', signatures: [] }; renderMom(); refreshMom();
   renderAll(); renderActions();
 
   S.timers.push(setInterval(tickTimer, 1000));
@@ -902,7 +943,7 @@ const fmtSched = iso => new Date(iso).toLocaleString('id-ID', { weekday: 'long',
 const fmtDur = m => m >= 60 ? (m / 60).toString().replace('.', ',') + ' jam' : m + ' menit';
 function inviteText(m) {
   return 'Undangan BIMA Meet\n' + m.title + (m.scheduledAt && m.status === 'Terjadwal' ? '\nJadwal: ' + fmtSched(m.scheduledAt) + ' (' + fmtDur(m.duration) + ')' : '') +
-    '\nKode room: ' + m.room + '\nLink: ' + inviteLink(m.room) + '\nMasuk dengan nama dan PIN Fusion4 masing-masing.';
+    '\nKode room: ' + m.room + '\nLink: ' + inviteLink(m.room) + '\nMasuk dengan nama dan PIN Digital Badge masing-masing.';
 }
 async function copyText(txt, ok) {
   try { await navigator.clipboard.writeText(txt); toast(ok); }
@@ -939,7 +980,7 @@ function showScheduledModal(m) {
 }
 function showCreatedModal() {
   modal(`<h3>Meeting berhasil dibuat</h3>
-    <div class="muted">Bagikan kode room atau link ini ke peserta. Peserta masuk dengan nama dan PIN Fusion4 masing-masing.</div>
+    <div class="muted">Bagikan kode room atau link ini ke peserta. Peserta masuk dengan nama dan PIN Digital Badge masing-masing.</div>
     <div class="code-box">${esc(S.room)}</div>
     <input class="input" readonly value="${esc(inviteLink())}" aria-label="Link undangan" onclick="this.select()">
     <div class="row2"><button class="btn ghost" type="button" id="mCopy">Salin link</button><button class="btn primary" type="button" id="mOk">Mulai meeting</button></div>`);
@@ -1071,7 +1112,8 @@ function onData(P, d) {
       (d.chats || []).forEach(m => addChat(m, true));
       if (d.notes && d.notes.ts > (S.notes.ts || 0)) applyNotes(d.notes);
       break;
-    case 'notes': if (d.notes && d.notes.ts >= (S.notes.ts || 0)) applyNotes(d.notes); break;
+    case 'notes': if (!momFinal() && d.notes && d.notes.ts >= (S.notes.ts || 0)) applyNotes(d.notes); break;
+    case 'mom': if (d.mom) applyMom(d.mom, P.name); break;
     case 'sl-meta':
       S.slides = { id: d.id, name: d.name, from: P.id, chunks: new Array(d.chunks), got: 0, page: d.page || 1, total: 0, ready: false };
       renderAll(); break;
@@ -1137,7 +1179,7 @@ function speakingLoop() {
 /* =====================================================================
    RENDER UMUM
    ===================================================================== */
-function renderAll() { refreshTiles(); renderHeader(); renderControls(); renderPeople(); updateStage(); }
+function renderAll() { refreshTiles(); renderHeader(); renderControls(); renderPeople(); updateStage(); if (S.mom) renderMom(); }
 
 function tickTimer() {
   const s = Math.max(0, Math.floor((Date.now() - new Date(S.startedAt).getTime()) / 1000));
@@ -1369,6 +1411,7 @@ function setTab(t) {
   $('#pNotes').classList.toggle('hidden', t !== 'notes'); $('#pAttend').classList.toggle('hidden', t !== 'attend');
   if (t === 'chat') { S.unread = 0; renderUnread(); const l = $('#chatList'); l.scrollTop = l.scrollHeight; }
   if (t === 'attend') loadAttendance();
+  if (t === 'notes') refreshMom();
 }
 $$('.ptabs button[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 const panelVisible = () => window.innerWidth > 900 || $('#panel').classList.contains('open');
@@ -1403,7 +1446,9 @@ $('#chatForm').onsubmit = e => {
    NOTULEN (tersinkron)
    ===================================================================== */
 let notesTimer = 0;
+const momFinal = () => !!(S.mom && S.mom.status === 'Final');
 function notesChanged() {
+  if (momFinal()) return;
   S.notes.by = S.name; S.notes.ts = Date.now(); renderNotesBy();
   clearTimeout(notesTimer); notesTimer = setTimeout(() => broadcast({ t: 'notes', notes: S.notes }), 400);
 }
@@ -1430,18 +1475,21 @@ function renderActions() {
 $('#nAgenda').oninput = e => { S.notes.agenda = e.target.value; notesChanged(); };
 $('#nCatatan').oninput = e => { S.notes.catatan = e.target.value; notesChanged(); };
 $('#actList').addEventListener('input', e => {
+  if (momFinal()) return;
   const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null || !f) return;
   S.notes.actions[i][f] = f === 'done' ? e.target.checked : e.target.value; notesChanged();
 });
 $('#actList').addEventListener('click', e => {
-  const b = e.target.closest('[data-del]'); if (!b) return;
+  const b = e.target.closest('[data-del]'); if (!b || momFinal()) return;
   S.notes.actions.splice(Number(b.dataset.del), 1); renderActions(); notesChanged();
 });
 $('#bAddAct').onclick = () => {
+  if (momFinal()) return;
   S.notes.actions.push({ task: '', pic: '', due: '', done: false }); renderActions(); notesChanged();
   const ins = $$('#actList .ai[data-f="task"]'); if (ins.length) ins[ins.length - 1].focus();
 };
 async function saveNotes(quiet) {
+  if (momFinal()) { if (!quiet) toast('MoM sudah final dan tersimpan.'); return true; }
   const b = $('#bSaveNotes'); if (!quiet) busy(b, true, 'Menyimpan…');
   try {
     await api('saveNotes', { room: S.room, attendId: S.attendId, savedBy: S.name, agenda: S.notes.agenda, catatan: S.notes.catatan, actions: S.notes.actions });
@@ -1484,28 +1532,214 @@ async function exportAttendance() {
 }
 $('#bExportAtt').onclick = exportAttendance;
 
+/* =====================================================================
+   MoM: FINALISASI, TANDA TANGAN DIGITAL, PDF
+   ===================================================================== */
+async function refreshMom() {
+  if (!S.inRoom) return;
+  try { const r = await api('getMom', { attendId: S.attendId }); applyMom(r.mom); } catch (e) { console.warn('getMom', e.message); }
+}
+function applyMom(mom, fromName) {
+  const wasFinal = momFinal(), prevSigs = (S.mom && S.mom.signatures || []).length;
+  S.mom = mom;
+  if (mom.status === 'Final') {
+    S.notes = { agenda: mom.agenda || '', catatan: mom.catatan || '', actions: (mom.actions || []).map(x => ({ ...x })), by: mom.finalBy, ts: Date.parse(mom.finalAt) || Date.now() };
+    $('#nAgenda').value = S.notes.agenda; $('#nCatatan').value = S.notes.catatan; renderActions();
+    if (!wasFinal && fromName) toast(fromName + ' memfinalisasi MoM. Silakan tanda tangani di tab Notulen.', 5000);
+    if (wasFinal && fromName && (mom.signatures || []).length > prevSigs) {
+      const last = mom.signatures[mom.signatures.length - 1]; if (last) toast(last.name + ' menandatangani MoM');
+    }
+  } else if (wasFinal && fromName) toast(fromName + ' membuka revisi MoM. Tanda tangan sebelumnya perlu diulang setelah final.', 5000);
+  renderMom();
+}
+function renderMom() {
+  const box = $('#momBox'); if (!box || !S.mom) return;
+  const m = S.mom, final = m.status === 'Final', host = isHostMe();
+  const locked = final;
+  $('#pNotes').classList.toggle('locked', locked);
+  $('#nAgenda').readOnly = locked; $('#nCatatan').readOnly = locked;
+  $$('#actList input, #actList button').forEach(x => x.disabled = locked);
+  $('#bAddAct').disabled = locked; $('#bSaveNotes').disabled = locked;
+  box.classList.toggle('final', final);
+  if (!final) {
+    box.innerHTML = `<div class="t1">Status MoM: Draft${m.version ? ' (revisi dari versi ' + m.version + ')' : ''}</div>
+      <div class="muted small" style="line-height:1.5">${host ? 'Setelah isi MoM disepakati, klik Finalisasi. Isi akan dikunci dan peserta diminta menandatangani.' : 'Host akan memfinalisasi MoM setelah isinya disepakati. Setelah itu tombol tanda tangan muncul di sini.'}</div>
+      ${host ? '<button class="btn primary" type="button" id="bFinal">Finalisasi &amp; minta tanda tangan</button>' : ''}`;
+    if (host) $('#bFinal').onclick = finalizeMom;
+    return;
+  }
+  const sigs = m.signatures || [];
+  const signedIds = new Set(sigs.map(x => String(x.karyawanId)));
+  const mine = sigs.find(x => String(x.karyawanId) === String(S.karyawanId));
+  const people = [{ id: S.karyawanId, name: S.name }];
+  // peserta yang sedang di room (nama) + yang sudah tanda tangan
+  const rows = sigs.map(x => `<div class="sig-row"><span class="ok">✓</span><span class="grow">${esc(x.name)}${x.jabatan ? ' <span class="muted small">· ' + esc(x.jabatan) + '</span>' : ''}</span><span class="muted small">${esc(fmtTime(x.signedAt))}</span></div>`);
+  const pending = [...S.peers.values()].filter(P => P.name && !sigs.some(x => x.name === P.name)).map(P => `<div class="sig-row"><span class="no">○</span><span class="grow no">${esc(P.name)}</span><span class="muted small">belum</span></div>`);
+  if (!mine) pending.unshift(`<div class="sig-row"><span class="no">○</span><span class="grow no">${esc(S.name)} (Anda)</span><span class="muted small">belum</span></div>`);
+  box.innerHTML = `<div class="t1">MoM final · versi ${m.version}</div>
+    <div class="muted small">Difinalisasi oleh ${esc(m.finalBy)} · ${esc(fmtTime(m.finalAt))} · ${sigs.length} tanda tangan</div>
+    <div>${rows.join('')}${pending.join('')}</div>
+    ${mine ? `<div class="small" style="color:#4ADE80">Anda sudah menandatangani (kode ${esc(mine.code)})</div>` : '<button class="btn primary" type="button" id="bSign">Tanda tangani MoM</button>'}
+    ${host ? '<button class="btn ghost" type="button" id="bRevise">Revisi MoM</button>' : ''}`;
+  if (!mine) $('#bSign').onclick = signMom;
+  if (host) $('#bRevise').onclick = reviseMom;
+}
+async function finalizeMom() {
+  const acts = S.notes.actions.filter(a => (a.task || '').trim());
+  modal(`<h3>Finalisasi MoM?</h3>
+    <div class="muted" style="line-height:1.6">Isi notulen akan dikunci dan setiap peserta diminta menekan <b>Tanda tangani MoM</b>. Tanda tangan digital berupa QR akan tercetak di PDF MoM.</div>
+    <div class="meet-card"><b>${esc(S.title)}</b><span class="muted small">${(S.notes.agenda || '').split('\n').filter(Boolean).length} baris agenda · ${acts.length} action item</span></div>
+    <div class="row2"><button class="btn ghost" type="button" id="mCancel">Batal</button><button class="btn primary" type="button" id="mGo">Finalisasi</button></div>`);
+  $('#mCancel').onclick = closeModal;
+  $('#mGo').onclick = async () => {
+    $('#mGo').disabled = true; $('#mGo').textContent = 'Memproses…';
+    try {
+      const r = await api('finalizeMom', { attendId: S.attendId, agenda: S.notes.agenda, catatan: S.notes.catatan, actions: S.notes.actions });
+      closeModal(); applyMom(r.mom); broadcast({ t: 'mom', mom: r.mom }); toast('MoM difinalisasi. Peserta diminta menandatangani.');
+    } catch (e) { closeModal(); toast('Gagal finalisasi: ' + e.message, 5000); }
+  };
+}
+async function signMom() {
+  const m = S.mom;
+  modal(`<h3>Tanda tangani MoM</h3>
+    <div class="muted" style="line-height:1.6">Dengan menandatangani, Anda menyatakan menyetujui isi MoM <b>${esc(S.title)}</b> versi ${m.version}. Tanda tangan dicatat atas nama <b>${esc(S.name)}</b> beserta waktu dan kode verifikasi.</div>
+    <div class="row2"><button class="btn ghost" type="button" id="mCancel">Batal</button><button class="btn primary" type="button" id="mGo">Tanda tangani</button></div>`);
+  $('#mCancel').onclick = closeModal;
+  $('#mGo').onclick = async () => {
+    $('#mGo').disabled = true; $('#mGo').textContent = 'Menandatangani…';
+    try {
+      const r = await api('signMom', { attendId: S.attendId, hash: m.hash });
+      closeModal(); applyMom(r.mom); broadcast({ t: 'mom', mom: r.mom }); toast('MoM berhasil Anda tandatangani.');
+    } catch (e) { closeModal(); toast(e.message, 5000); refreshMom(); }
+  };
+}
+async function reviseMom() {
+  modal(`<h3>Revisi MoM?</h3>
+    <div class="muted" style="line-height:1.6">Isi notulen akan dibuka kembali untuk diedit. Tanda tangan yang sudah ada <b>tidak berlaku</b> untuk versi berikutnya, jadi peserta perlu menandatangani ulang setelah difinalisasi lagi.</div>
+    <div class="row2"><button class="btn ghost" type="button" id="mCancel">Batal</button><button class="btn danger" type="button" id="mGo">Buka revisi</button></div>`);
+  $('#mCancel').onclick = closeModal;
+  $('#mGo').onclick = async () => {
+    try { const r = await api('reviseMom', { attendId: S.attendId }); closeModal(); applyMom(r.mom); broadcast({ t: 'mom', mom: r.mom }); }
+    catch (e) { closeModal(); toast(e.message); }
+  };
+}
+
+/* ---------- PDF ---------- */
+let pdfLibs = null;
+function loadPdfLibs() {
+  if (!pdfLibs) pdfLibs = loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+    .then(() => loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'))
+    .then(() => loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'));
+  return pdfLibs;
+}
+const verifyLink = code => location.origin + location.pathname + '?verify=' + encodeURIComponent(code);
+function qrDataUrl(text) {
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), cell = 6, pad = 2 * cell, size = n * cell + pad * 2;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(pad + k * cell, pad + r * cell, cell, cell);
+  return c.toDataURL('image/png');
+}
 async function exportMom() {
-  if (!attRows.length) { try { attRows = (await api('attendance', { attendId: S.attendId })).rows || []; } catch (_) {} }
-  const n = S.notes, w = window.open('', '_blank');
-  if (!w) { toast('Pop-up diblokir browser. Izinkan pop-up untuk ekspor.'); return; }
-  const logo = LOGO_PRINT;
-  w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>MoM ${esc(S.title)}</title>
-  <style>body{font-family:Inter,Arial,sans-serif;color:#1f1f1f;margin:32px;font-size:12pt;line-height:1.5}
-  .hd{display:flex;align-items:center;gap:16px;border-bottom:3px solid #E95225;padding-bottom:12px;margin-bottom:16px}
-  .hd img{height:64px}h1{font-size:18pt;margin:0}h2{font-size:13pt;margin:18px 0 6px;color:#B83C16}
-  table{width:100%;border-collapse:collapse}td,th{border:1px solid #bbb;padding:6px 8px;text-align:left;font-size:11pt;vertical-align:top}th{background:#f3f3f3}
-  .pre{white-space:pre-wrap}.meta td{border:none;padding:2px 8px 2px 0}</style></head><body>
-  <div class="hd"><img src="${logo}" alt="BIMA"><div><h1>Minutes of Meeting</h1><div>${esc(S.title)}</div></div></div>
-  <table class="meta"><tr><td>Tanggal</td><td>: ${esc(fmtDate(S.startedAt))}</td></tr><tr><td>Kode room</td><td>: ${esc(S.room)}</td></tr><tr><td>Host</td><td>: ${esc(S.host)}</td></tr></table>
-  <h2>Peserta</h2><div>${attRows.length ? [...new Set(attRows.map(x => x.name))].map(esc).join(', ') : '-'}</div>
-  <h2>Agenda</h2><div class="pre">${esc(n.agenda || '-')}</div>
-  <h2>Catatan Diskusi</h2><div class="pre">${esc(n.catatan || '-')}</div>
-  <h2>Action Item</h2><table><tr><th style="width:36px">No</th><th>Tugas</th><th>PIC</th><th>Target</th><th>Status</th></tr>
-  ${(n.actions || []).filter(a => a.task).map((a, i) => `<tr><td>${i + 1}</td><td>${esc(a.task)}</td><td>${esc(a.pic)}</td><td>${esc(a.due)}</td><td>${a.done ? 'Selesai' : 'Terbuka'}</td></tr>`).join('') || '<tr><td colspan="5">-</td></tr>'}</table>
-  <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`);
-  w.document.close();
+  const b = $('#bExportMom'); busy(b, true, 'Menyiapkan PDF…');
+  try {
+    await loadPdfLibs();
+    try { const r = await api('getMom', { attendId: S.attendId }); applyMom(r.mom); } catch (_) {}
+    try { attRows = (await api('attendance', { attendId: S.attendId })).rows || []; } catch (_) {}
+    const mom = S.mom || { status: 'Draft', signatures: [] }, final = mom.status === 'Final';
+    const n = final ? { agenda: mom.agenda, catatan: mom.catatan, actions: mom.actions } : S.notes;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = 210, M = 16, CW = W - 2 * M, OR = [233, 82, 37];
+    let y = 14;
+    // header
+    const lp = doc.getImageProperties(LOGO_PRINT), lh = 18, lw = lh * lp.width / lp.height;
+    doc.addImage(LOGO_PRINT, 'PNG', M, y, lw, lh);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(20);
+    doc.text('Minutes of Meeting', M + lw + 6, y + 8);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(70);
+    doc.text(doc.splitTextToSize(S.title, CW - lw - 6)[0], M + lw + 6, y + 14);
+    y += lh + 4; doc.setDrawColor(...OR); doc.setLineWidth(0.9); doc.line(M, y, W - M, y); y += 6;
+    if (!final) {
+      doc.setFillColor(255, 237, 213); doc.rect(M, y - 4, CW, 8, 'F'); doc.setTextColor(154, 52, 18); doc.setFontSize(9.5); doc.setFont('helvetica', 'bold');
+      doc.text('DRAFT — MoM belum difinalisasi, belum ada tanda tangan yang berlaku.', M + 3, y + 1.2); y += 9;
+    }
+    // meta
+    doc.setFontSize(10); doc.setTextColor(30);
+    const meta = [['Tanggal', fmtDate(S.startedAt)], ['Kode room', S.room], ['Host', nameOf(hostId())], ['Status', final ? 'Final · versi ' + mom.version + ' · difinalisasi ' + mom.finalBy + ', ' + new Date(mom.finalAt).toLocaleString('id-ID') : 'Draft']];
+    meta.forEach(([k, v]) => { doc.setFont('helvetica', 'normal'); doc.setTextColor(110); doc.text(k, M, y); doc.setTextColor(30); doc.text(': ' + v, M + 26, y); y += 5.5; });
+    y += 2;
+    const sec = t => { if (y > 270) { doc.addPage(); y = 18; } doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(184, 60, 22); doc.text(t, M, y); y += 2; doc.setTextColor(30); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); };
+    const para = t => { const lines = doc.splitTextToSize(t || '-', CW); lines.forEach(l => { if (y > 280) { doc.addPage(); y = 18; } y += 5; doc.text(l, M, y); }); y += 9; };
+    // peserta
+    sec('Peserta');
+    const ppl = []; attRows.forEach(x => { if (!ppl.some(p => p.name === x.name)) ppl.push(x); });
+    doc.autoTable({ startY: y + 2, margin: { left: M, right: M }, head: [['No', 'Nama', 'Jabatan', 'Masuk', 'Keluar']], theme: 'grid',
+      headStyles: { fillColor: OR, textColor: 255, fontSize: 9 }, styles: { fontSize: 9, cellPadding: 1.8 },
+      body: ppl.length ? ppl.map((x, i) => [i + 1, x.name, x.jabatan || '-', fmtTime(x.in), x.out ? fmtTime(x.out) : '-']) : [['-', '-', '-', '-', '-']],
+      columnStyles: { 0: { cellWidth: 10 }, 3: { cellWidth: 18 }, 4: { cellWidth: 18 } } });
+    y = doc.lastAutoTable.finalY + 8;
+    sec('Agenda'); para(n.agenda);
+    sec('Catatan Diskusi'); para(n.catatan);
+    sec('Action Item');
+    const acts = (n.actions || []).filter(a => a.task);
+    doc.autoTable({ startY: y + 2, margin: { left: M, right: M }, head: [['No', 'Tugas', 'PIC', 'Target', 'Status']], theme: 'grid',
+      headStyles: { fillColor: OR, textColor: 255, fontSize: 9 }, styles: { fontSize: 9, cellPadding: 1.8 },
+      body: acts.length ? acts.map((a, i) => [i + 1, a.task, a.pic || '-', a.due || '-', a.done ? 'Selesai' : 'Terbuka']) : [['-', '-', '-', '-', '-']],
+      columnStyles: { 0: { cellWidth: 10 }, 2: { cellWidth: 32 }, 3: { cellWidth: 24 }, 4: { cellWidth: 20 } } });
+    y = doc.lastAutoTable.finalY + 10;
+    // tanda tangan
+    const sigs = final ? (mom.signatures || []) : [];
+    if (y > 230) { doc.addPage(); y = 18; }
+    sec('Tanda Tangan Digital'); y += 3;
+    if (!sigs.length) { doc.setTextColor(120); doc.text(final ? 'Belum ada peserta yang menandatangani.' : 'Tanda tangan tersedia setelah MoM difinalisasi.', M, y + 3); y += 10; }
+    const cols = 3, gap = 5, cw = (CW - gap * (cols - 1)) / cols, ch = 64;
+    sigs.forEach((sg, i) => {
+      const c = i % cols; if (c === 0 && i) y += ch + gap;
+      if (c === 0 && y + ch > 285) { doc.addPage(); y = 18; }
+      const x = M + c * (cw + gap);
+      doc.setDrawColor(210); doc.setLineWidth(0.3); doc.roundedRect(x, y, cw, ch, 2, 2);
+      const qs = 32; doc.addImage(qrDataUrl(verifyLink(sg.code)), 'PNG', x + (cw - qs) / 2, y + 3, qs, qs);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(20);
+      doc.text(doc.splitTextToSize(sg.name, cw - 4)[0], x + cw / 2, y + 40, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+      doc.text(doc.splitTextToSize(sg.jabatan || '-', cw - 4)[0], x + cw / 2, y + 45, { align: 'center' });
+      doc.text(new Date(sg.signedAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), x + cw / 2, y + 50, { align: 'center' });
+      doc.setTextColor(...OR); doc.text(sg.code, x + cw / 2, y + 55, { align: 'center' });
+      doc.setTextColor(140); doc.setFontSize(6.5); doc.text('Ditandatangani digital', x + cw / 2, y + 60, { align: 'center' });
+    });
+    // footer
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(140);
+      doc.text((final ? 'MoM v' + mom.version + ' · Hash ' + String(mom.hash).slice(0, 16) + '… · ' : 'DRAFT · ') + 'Scan QR untuk verifikasi tanda tangan · BIMA Meet', M, 290);
+      doc.text('Hal ' + i + '/' + pages, W - M, 290, { align: 'right' });
+    }
+    doc.save('MoM ' + S.title.replace(/[^\w\s.-]/g, '').trim() + ' ' + S.room + (final ? ' v' + mom.version : ' DRAFT') + '.pdf');
+  } catch (e) { toast('PDF gagal dibuat: ' + e.message, 5000); console.error(e); }
+  busy(b, false);
 }
 $('#bExportMom').onclick = exportMom;
+
+/* ---------- halaman verifikasi ---------- */
+async function showVerify(code) {
+  $('#lobby').classList.add('hidden'); $('#verify').classList.remove('hidden');
+  const card = $('#vCard');
+  try {
+    const r = await api('verifySign', { code }), s = r.sign;
+    card.innerHTML = `<h2 style="margin:0">Tanda Tangan Digital MoM</h2>
+      <div class="vbadge ${s.valid ? 'ok' : 'bad'}">${s.valid ? '✓ SAH' : '✕ TIDAK BERLAKU'} · ${esc(s.reason)}</div>
+      <table><tr><td>Penanda tangan</td><td><b>${esc(s.name)}</b>${s.jabatan ? '<br><span class="muted">' + esc(s.jabatan) + '</span>' : ''}</td></tr>
+      <tr><td>Waktu</td><td>${esc(new Date(s.signedAt).toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' }))}</td></tr>
+      <tr><td>Meeting</td><td>${esc(s.title)}<br><span class="muted">${esc(s.room)}${s.meetingAt ? ' · ' + esc(fmtDate(s.meetingAt)) : ''}</span></td></tr>
+      <tr><td>Versi MoM</td><td>${esc(s.version)}</td></tr>
+      <tr><td>Kode</td><td style="color:var(--ortext)">${esc(s.code)}</td></tr>
+      <tr><td>Hash MoM</td><td class="small" style="word-break:break-all">${esc(s.hash)}</td></tr></table>`;
+  } catch (e) {
+    card.innerHTML = `<h2 style="margin:0">Tanda Tangan Digital MoM</h2><div class="vbadge bad">✕ ${esc(e.message)}</div><div class="muted small">Kode: ${esc(code)}</div>`;
+  }
+}
 
 /* =====================================================================
    HEARTBEAT, KELUAR, AKHIRI
@@ -1550,7 +1784,7 @@ async function leaveRoom({ endedBy, ended }) {
   S.me.cam = false; S.me.share = false; S.me.slides = false; S.me.hand = false; S.slides = null; S.lastPresenter = null;
   if (!endedBy && !ended) api('leave', { attendId }).catch(() => {});
   $('#grid').innerHTML = ''; $('#chatList').innerHTML = '<div class="sys">Pesan hanya terlihat oleh peserta yang sedang di room.</div>';
-  S.chats = []; S.unread = 0; renderUnread(); S.gotHistory = false;
+  S.chats = []; S.unread = 0; renderUnread(); S.gotHistory = false; S.mom = null;
   $('#room').classList.add('hidden'); $('#ended').classList.remove('hidden');
   $('#endTitle').textContent = endedBy || ended ? 'Meeting telah diakhiri' : 'Anda telah keluar dari meeting';
   $('#endText').textContent = endedBy && endedBy !== 'host' ? 'Meeting diakhiri oleh ' + endedBy + '.' : (ended ? 'Daftar hadir dan notulen sudah tersimpan.' : S.title);
@@ -1565,7 +1799,8 @@ $('#bHome').onclick = () => { location.href = location.pathname; };
 $('#bRejoin').onclick = () => { location.href = location.pathname + '?room=' + encodeURIComponent(S.room); };
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
-initLobby();
+const verifyCode = new URLSearchParams(location.search).get('verify');
+if (verifyCode) showVerify(verifyCode); else initLobby();
 </script>
 </body>
 </html>

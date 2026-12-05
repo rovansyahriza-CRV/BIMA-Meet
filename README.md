@@ -2,7 +2,7 @@
 
 Aplikasi meeting online internal: video/audio P2P (PeerJS), chat, share layar, Slide Sinkron (PDF), notulen tersinkron, dan daftar hadir otomatis ke Google Sheet.
 
-Login memakai **nama karyawan + PIN Fusion4 SmartGate** (kolom `PasswordHas` di `paswordTbl` Supabase), diverifikasi di sisi server oleh Apps Script lewat RPC `meet_login`.
+Login memakai **nama karyawan + PIN Digital Badge** (kolom `DigitalPIN` di `karyawanTbl` Supabase, PIN yang sama dengan halaman badge digital), diverifikasi di sisi server oleh Apps Script lewat RPC `meet_login`. Hak membuat meeting dari kode PIC `MEET`/`ALL` di `paswordTbl`.
 
 **Isi paket**
 
@@ -84,7 +84,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 **Host** (hanya karyawan dengan kode PIC `MEET` atau `ALL` di paswordTbl)
 1. Buka aplikasi → tab **Buat Meeting Baru** → isi judul.
 2. Pilih **Mulai sekarang**, atau **Jadwalkan** lalu isi tanggal, jam, durasi, dan agenda (opsional).
-3. Cari dan pilih nama Anda → masukkan PIN Fusion4 → **Buat & Masuk** / **Jadwalkan Meeting**.
+3. Cari dan pilih nama Anda → masukkan PIN Digital Badge → **Buat & Masuk** / **Jadwalkan Meeting**.
 4. Kode room dan link undangan muncul. Untuk meeting terjadwal, tersedia tombol **Google Calendar** dan **Unduh .ics** supaya jadwal masuk ke kalender beserta pengingat 15 menit sebelumnya.
 5. **Lihat jadwal meeting saya** (isi nama dan PIN dulu) menampilkan meeting terjadwal dan yang sedang berlangsung milik Anda, dengan tombol **Masuk**, **Salin undangan**, dan **Batalkan**.
 
@@ -96,9 +96,9 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 - Meeting yang dibatalkan tidak bisa dimasuki lagi.
 3. Untuk mengakhiri meeting: **Keluar → Akhiri meeting untuk semua**. Notulen otomatis tersimpan dan jam keluar semua peserta tercatat.
 
-**Peserta** (semua karyawan aktif di paswordTbl)
+**Peserta** (semua karyawan aktif di karyawanTbl yang punya PIN Digital Badge)
 1. Buka link (kode room terisi otomatis) → **Lanjut**.
-2. Cari dan pilih nama Anda → masukkan **PIN Fusion4** → **Gabung Meeting**.
+2. Cari dan pilih nama Anda → masukkan **PIN Digital Badge** → **Gabung Meeting**.
 
 **Fitur di dalam room**
 
@@ -108,7 +108,10 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Share layar | Mode dokumen (5 fps), tajam untuk slide, gambar, dan Excel. Hanya satu presenter dalam satu waktu. Hanya di laptop/PC. |
 | Slide Sinkron | Simpan PPT sebagai PDF lalu pilih file-nya. File dikirim sekali, setelah itu hanya nomor slide yang dikirim. Navigasi pakai tombol atau panah ← →. |
 | Chat | Pesan ke semua peserta. Peserta yang baru masuk menerima 50 pesan terakhir. |
-| Notulen | Semua peserta bisa mengedit dan perubahannya tersinkron. **Simpan ke Sheet** menyimpan ke sheet `Notulen` dan `ActionItem`. **Ekspor MoM** membuka versi cetak (simpan sebagai PDF). |
+| Notulen | Semua peserta bisa mengedit dan perubahannya tersinkron. **Simpan ke Sheet** menyimpan ke sheet `Notulen` dan `ActionItem`. |
+| Finalisasi & tanda tangan | Host klik **Finalisasi & minta tanda tangan**: isi MoM dikunci dan diberi hash SHA-256. Tiap peserta klik **Tanda tangani MoM**. Status siapa yang sudah/belum tanda tangan tampil langsung. **Revisi MoM** membuka edit lagi, dan tanda tangan lama tidak berlaku untuk versi berikutnya. |
+| Ekspor MoM (PDF) | File PDF berisi peserta, agenda, catatan, action item, dan kotak tanda tangan digital: QR, nama, jabatan, waktu, dan kode verifikasi. Sebelum final, PDF diberi tanda DRAFT. |
+| Verifikasi QR | Scan QR di PDF untuk membuka `?verify=SIG-XXXX`, yang menampilkan penanda tangan, waktu, versi, dan status **SAH** atau **TIDAK BERLAKU** (kalau MoM sudah direvisi). |
 | Hadir | Jam masuk/keluar dicatat otomatis. **Ekspor Excel** mengunduh file .xlsx. |
 | Host | Peserta yang paling awal masuk. Kalau host keluar, peran host pindah otomatis ke peserta berikutnya. |
 
@@ -125,9 +128,10 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Sheet | Kolom |
 |---|---|
 | Meeting | Kode Room, Judul, Host, ID Host, Jadwal Mulai, Durasi (menit), Agenda, Maks Peserta, Status (Terjadwal/Aktif/Selesai/Dibatalkan), Dibuat, Dimulai, Selesai |
-| Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif |
-| Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada |
+| Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif, Jabatan |
+| Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada, Status, Versi, MoM Hash, Difinalisasi Oleh, Difinalisasi Pada |
 | ActionItem | Kode Room, No, Tugas, PIC, Target, Status, Disimpan Pada |
+| TandaTangan | Kode Verifikasi, Kode Room, Judul, ID Karyawan, Nama, Jabatan, Waktu, MoM Hash, Versi |
 
 PIN tidak pernah disimpan di Google Sheet. Pencocokan PIN dilakukan oleh fungsi `meet_login` di Supabase.
 
@@ -135,8 +139,8 @@ PIN tidak pernah disimpan di Google Sheet. Pencocokan PIN dilakukan oleh fungsi 
 
 | RPC | Fungsi |
 |---|---|
-| `meet_search_karyawan(p_query)` | Cari nama karyawan aktif (maks. 8 hasil) beserta tanda boleh membuat meeting. Dipanggil langsung dari browser. |
+| `meet_search_karyawan(p_query, p_host_only)` | Cari nama karyawan aktif yang punya PIN Digital Badge (maks. 8 hasil), beserta tanda boleh membuat meeting. `p_host_only` hanya menampilkan PIC MEET/ALL. Dipanggil langsung dari browser. |
 | `meet_can_host(p_pic)` | `true` kalau kolom PIC berisi token `MEET` atau `ALL` (dipisah koma/titik koma, huruf besar/kecil sama saja). |
-| `meet_login(p_id, p_pin)` | Verifikasi PIN, kembalikan nama, jabatan, dan hak host. Dipanggil dari Apps Script. |
+| `meet_login(p_id, p_pin)` | Verifikasi PIN Digital Badge (`DigitalPIN`), kembalikan nama, jabatan, dan hak host. Dipanggil dari Apps Script. |
 
 Ketiga fungsi ini fungsi baru khusus BIMA Meet. Fungsi portal Fusion4 yang sudah ada tidak diubah.

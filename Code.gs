@@ -2,7 +2,7 @@
  * BIMA Meet — Backend Google Apps Script
  * ---------------------------------------
  * Menyimpan data meeting, daftar hadir, notulen dan action item ke Google Sheet.
- * Login peserta memakai PIN karyawan Fusion4 SmartGate (paswordTbl di Supabase),
+ * Login peserta memakai PIN Digital Badge Fusion4 SmartGate (karyawanTbl.DigitalPIN di Supabase),
  * diverifikasi di sisi server lewat RPC meet_login.
  *
  * Cara pasang (ringkas, detail di README.md):
@@ -25,19 +25,22 @@ const CFG = {
   SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz'
 };
 
-const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem' };
+const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem', SIGN: 'TandaTangan' };
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
-  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif'],
-  Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada'],
-  ActionItem: ['Kode Room', 'No', 'Tugas', 'PIC', 'Target', 'Status', 'Disimpan Pada']
+  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan'],
+  Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
+  ActionItem: ['Kode Room', 'No', 'Tugas', 'PIC', 'Target', 'Status', 'Disimpan Pada'],
+  TandaTangan: ['Kode Verifikasi', 'Kode Room', 'Judul', 'ID Karyawan', 'Nama', 'Jabatan', 'Waktu', 'MoM Hash', 'Versi']
 };
 
 // Kolom (0-based) yang sering dipakai
 const M = { CODE: 0, TITLE: 1, HOST: 2, HOSTID: 3, SCHED: 4, DUR: 5, AGENDA: 6, MAX: 7, STATUS: 8, CREATED: 9, STARTED: 10, ENDED: 11 };
 const JOINABLE = { 'Terjadwal': true, 'Aktif': true };
-const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8 };
+const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8, JAB: 9 };
+const N = { CODE: 0, TITLE: 1, DATE: 2, AGENDA: 3, NOTES: 4, BY: 5, AT: 6, STATUS: 7, VER: 8, HASH: 9, FBY: 10, FAT: 11 };
+const T = { CODE: 0, ROOM: 1, TITLE: 2, KID: 3, NAME: 4, JAB: 5, AT: 6, HASH: 7, VER: 8 };
 
 /* ============ SETUP ============ */
 
@@ -118,6 +121,11 @@ const ACTIONS = {
   leave: leave_,
   attendance: attendance_,
   saveNotes: saveNotes_,
+  getMom: getMom_,
+  finalizeMom: finalizeMom_,
+  reviseMom: reviseMom_,
+  signMom: signMom_,
+  verifySign: verifySign_,
   endMeeting: endMeeting_
 };
 
@@ -221,7 +229,7 @@ function join_(r) {
   if (active.length >= m.max) throw new Error('Room penuh (maks. ' + m.max + ' peserta)');
 
   const id = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
-  hSh.appendRow([id, m.code, user.id, user.nama, peerId, now, '', '', now]);
+  hSh.appendRow([id, m.code, user.id, user.nama, peerId, now, '', '', now, user.kualifikasi || '']);
 
   return {
     ok: true,
@@ -273,6 +281,7 @@ function attendance_(r) {
       const stale = !out && new Date(x[H.SEEN]).getTime() < staleLimit;
       return {
         name: x[H.NAME],
+        jabatan: x[H.JAB] || '',
         in: iso_(x[H.IN]),
         out: out,
         dur: x[H.DUR] === '' ? '' : Number(x[H.DUR]),
@@ -285,19 +294,22 @@ function attendance_(r) {
 function saveNotes_(r) {
   const a = findAttend_(r.attendId);
   const m = findMeeting_(a.row[H.CODE], true);
-  const now = new Date();
-  const by = clean_(r.savedBy, 60) || a.row[H.NAME];
-
-  // Notulen: satu baris per room (ditimpa saat disimpan ulang)
-  const nSh = sheet_(SH.NOTULEN);
-  const nVals = nSh.getDataRange().getValues();
-  const record = [m.code, m.title, m.started || m.sched, clean_(r.agenda, 5000), clean_(r.catatan, 20000), by, now];
-  let found = 0;
-  for (let i = 1; i < nVals.length; i++) {
-    if (norm_(nVals[i][0]) === norm_(m.code)) { found = i + 1; break; }
+  const cur = findNotulen_(m.code);
+  if (cur && cur.row[N.STATUS] === 'Final') {
+    throw new Error('MoM sudah difinalisasi dan sedang ditandatangani. Host perlu klik "Revisi MoM" dulu untuk mengubah.');
   }
-  if (found) nSh.getRange(found, 1, 1, record.length).setValues([record]);
-  else nSh.appendRow(record);
+  return writeNotes_(m, r, clean_(r.savedBy, 60) || a.row[H.NAME]);
+}
+
+function writeNotes_(m, r, by) {
+  const now = new Date();
+  // Notulen: satu baris per room (ditimpa saat disimpan ulang). Kolom status/hash tidak disentuh di sini.
+  const nSh = sheet_(SH.NOTULEN);
+  const record = [m.code, m.title, m.started || m.sched, clean_(r.agenda, 5000), clean_(r.catatan, 20000), by, now];
+  const cur = findNotulen_(m.code);
+  let rowNo;
+  if (cur) { rowNo = cur.rowNo; nSh.getRange(rowNo, 1, 1, record.length).setValues([record]); }
+  else { nSh.appendRow(record.concat(['Draft', 0, '', '', ''])); rowNo = nSh.getLastRow(); }
 
   // Action item: hapus milik room ini lalu tulis ulang
   const aSh = sheet_(SH.ACTION);
@@ -305,15 +317,134 @@ function saveNotes_(r) {
   for (let i = aVals.length - 1; i >= 1; i--) {
     if (norm_(aVals[i][0]) === norm_(m.code)) aSh.deleteRow(i + 1);
   }
-  const items = (Array.isArray(r.actions) ? r.actions : []).slice(0, 100)
-    .filter(function (x) { return x && clean_(x.task, 500); })
-    .map(function (x, i) {
-      return [m.code, i + 1, clean_(x.task, 500), clean_(x.pic, 80), clean_(x.due, 20),
-              x.done ? 'Selesai' : 'Terbuka', now];
-    });
+  const items = cleanActions_(r.actions).map(function (x, i) {
+    return [m.code, i + 1, x.task, x.pic, x.due, x.done ? 'Selesai' : 'Terbuka', now];
+  });
   if (items.length) aSh.getRange(aSh.getLastRow() + 1, 1, items.length, items[0].length).setValues(items);
 
-  return { ok: true, savedAt: now.toISOString(), items: items.length };
+  return { ok: true, savedAt: now.toISOString(), items: items.length, rowNo: rowNo };
+}
+
+/* ---------- MoM: finalisasi & tanda tangan digital ---------- */
+
+function getMom_(r) {
+  const a = findAttend_(r.attendId);
+  return { ok: true, mom: momState_(a.row[H.CODE]) };
+}
+
+function finalizeMom_(r) {
+  const a = findAttend_(r.attendId);
+  const m = findMeeting_(a.row[H.CODE], true);
+  const by = a.row[H.NAME];
+  const content = momContent_(m, r);
+  const hash = sha256Hex_(JSON.stringify(content));
+  const cur = findNotulen_(m.code);
+  if (cur && cur.row[N.STATUS] === 'Final') {
+    if (cur.row[N.HASH] === hash) return { ok: true, mom: momState_(m.code) };
+    throw new Error('MoM sudah final. Klik "Revisi MoM" dulu sebelum mengubah isinya.');
+  }
+  const res = writeNotes_(m, r, by);
+  const nSh = sheet_(SH.NOTULEN);
+  const prevVer = Number(nSh.getRange(res.rowNo, N.VER + 1).getValue()) || 0;
+  const now = new Date();
+  nSh.getRange(res.rowNo, N.STATUS + 1, 1, 5).setValues([['Final', prevVer + 1, hash, by, now]]);
+  return { ok: true, mom: momState_(m.code) };
+}
+
+function reviseMom_(r) {
+  const a = findAttend_(r.attendId);
+  const cur = findNotulen_(a.row[H.CODE]);
+  if (!cur || cur.row[N.STATUS] !== 'Final') return { ok: true, mom: momState_(a.row[H.CODE]) };
+  sheet_(SH.NOTULEN).getRange(cur.rowNo, N.STATUS + 1).setValue('Draft');
+  return { ok: true, mom: momState_(a.row[H.CODE]) };
+}
+
+function signMom_(r) {
+  const a = findAttend_(r.attendId);
+  const code = a.row[H.CODE];
+  const cur = findNotulen_(code);
+  if (!cur || cur.row[N.STATUS] !== 'Final') throw new Error('MoM belum difinalisasi oleh host.');
+  if (String(r.hash || '') !== String(cur.row[N.HASH])) throw new Error('Versi MoM sudah berubah. Muat ulang tab Notulen lalu tanda tangani versi terbaru.');
+
+  const sSh = sheet_(SH.SIGN);
+  const vals = sSh.getDataRange().getValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (norm_(vals[i][T.ROOM]) === norm_(code) && String(vals[i][T.KID]) === String(a.row[H.KID]) && vals[i][T.HASH] === cur.row[N.HASH]) {
+      return { ok: true, already: true, mom: momState_(code) };
+    }
+  }
+  const sigCode = 'SIG-' + Utilities.getUuid().replace(/-/g, '').toUpperCase().slice(0, 10);
+  sSh.appendRow([sigCode, code, cur.row[N.TITLE], a.row[H.KID], a.row[H.NAME], a.row[H.JAB] || '', new Date(), cur.row[N.HASH], cur.row[N.VER]]);
+  return { ok: true, code: sigCode, mom: momState_(code) };
+}
+
+function verifySign_(r) {
+  const key = String(r.code || '').trim().toUpperCase();
+  if (!/^SIG-[A-Z0-9]{10}$/.test(key)) throw new Error('Kode verifikasi tidak valid');
+  const vals = sheet_(SH.SIGN).getDataRange().getValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (String(vals[i][T.CODE]).toUpperCase() === key) {
+      const s = vals[i];
+      const cur = findNotulen_(s[T.ROOM]);
+      const valid = !!cur && cur.row[N.STATUS] === 'Final' && cur.row[N.HASH] === s[T.HASH];
+      let mDate = '';
+      try { const m = findMeeting_(s[T.ROOM], true); mDate = iso_(m.started || m.sched); } catch (_) {}
+      return { ok: true, sign: {
+        code: s[T.CODE], room: s[T.ROOM], title: s[T.TITLE], name: s[T.NAME], jabatan: s[T.JAB],
+        signedAt: iso_(s[T.AT]), version: s[T.VER], hash: s[T.HASH], meetingAt: mDate,
+        valid: valid,
+        reason: valid ? 'Tanda tangan sah untuk MoM versi final saat ini.' :
+          (cur && cur.row[N.STATUS] !== 'Final' ? 'MoM sedang direvisi, tanda tangan ini menunggu versi final baru.' : 'MoM telah direvisi setelah tanda tangan ini dibuat.')
+      } };
+    }
+  }
+  throw new Error('Kode verifikasi tidak ditemukan');
+}
+
+function momState_(code) {
+  const cur = findNotulen_(code);
+  if (!cur) return { status: 'Draft', version: 0, hash: '', signatures: [] };
+  const row = cur.row;
+  const actions = sheet_(SH.ACTION).getDataRange().getValues().slice(1)
+    .filter(function (x) { return norm_(x[0]) === norm_(code); })
+    .sort(function (a, b) { return Number(a[1]) - Number(b[1]); })
+    .map(function (x) { return { task: x[2], pic: x[3], due: x[4] instanceof Date ? Utilities.formatDate(x[4], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(x[4] || ''), done: x[5] === 'Selesai' }; });
+  const sigs = sheet_(SH.SIGN).getDataRange().getValues().slice(1)
+    .filter(function (x) { return norm_(x[T.ROOM]) === norm_(code) && row[N.HASH] && x[T.HASH] === row[N.HASH]; })
+    .map(function (x) { return { code: x[T.CODE], karyawanId: x[T.KID], name: x[T.NAME], jabatan: x[T.JAB], signedAt: iso_(x[T.AT]) }; });
+  return {
+    status: row[N.STATUS] || 'Draft', version: Number(row[N.VER]) || 0, hash: row[N.HASH] || '',
+    finalBy: row[N.FBY] || '', finalAt: iso_(row[N.FAT]),
+    agenda: String(row[N.AGENDA] || ''), catatan: String(row[N.NOTES] || ''), actions: actions,
+    signatures: row[N.STATUS] === 'Final' ? sigs : []
+  };
+}
+
+function momContent_(m, r) {
+  return {
+    room: m.code, title: m.title,
+    agenda: clean_(r.agenda, 5000), catatan: clean_(r.catatan, 20000),
+    actions: cleanActions_(r.actions).map(function (x) { return [x.task, x.pic, x.due, !!x.done]; })
+  };
+}
+
+function cleanActions_(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 100)
+    .filter(function (x) { return x && clean_(x.task, 500); })
+    .map(function (x) { return { task: clean_(x.task, 500), pic: clean_(x.pic, 80), due: clean_(x.due, 20), done: !!x.done }; });
+}
+
+function findNotulen_(code) {
+  const vals = sheet_(SH.NOTULEN).getDataRange().getValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (norm_(vals[i][N.CODE]) === norm_(code)) return { rowNo: i + 1, row: vals[i] };
+  }
+  return null;
+}
+
+function sha256Hex_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
 }
 
 function endMeeting_(r) {
