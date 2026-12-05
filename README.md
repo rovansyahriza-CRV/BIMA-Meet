@@ -54,9 +54,13 @@ Tanpa TURN, peserta yang berada di jaringan berbeda (WiFi kantor dengan data sel
 
 1. Daftar gratis di **https://dashboard.metered.ca/signup** (gratis 20 GB per bulan, tanpa kartu kredit) dan beri nama app, misalnya `bimameet`.
 2. Di dashboard buka menu **TURN Server**, lalu klik **Add New Credential** kalau belum ada.
-3. Salin URL **API** untuk mengambil kredensial. Bentuknya:
-   `https://bimameet.metered.live/api/v1/turn/credentials?apiKey=XXXXXXXX`
-4. Tempel URL itu ke `TURN_API_URL` di bagian atas **`Code.gs`** (bukan di index.html, supaya API key tidak terlihat publik).
+3. Salin **Username** dan **Password** kredensial (klik Reveal untuk melihat password).
+4. Isi di bagian atas **`Code.gs`** (bukan di index.html, supaya password tidak terlihat publik):
+   ```js
+   TURN_USERNAME: 'username dari Metered',
+   TURN_PASSWORD: 'password dari Metered',
+   ```
+   Cara lain: isi `TURN_API_URL` dengan URL API kredensial Metered (`https://NAMAAPP.metered.live/api/v1/turn/credentials?apiKey=...`).
 5. Di editor Apps Script, jalankan fungsi **`testTurn`** lalu lihat **Log eksekusi**. Harus muncul `OK, ... server TURN/STUN diterima`.
 6. **Terapkan → Kelola deployment → Edit → Versi baru → Terapkan.**
 

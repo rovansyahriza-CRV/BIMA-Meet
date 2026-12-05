@@ -23,9 +23,11 @@ const CFG = {
   // Supabase Fusion4 SmartGate (publishable key memang aman untuk sisi klien)
   SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
   SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz',
-  // TURN server (wajib agar peserta beda jaringan bisa tersambung).
-  // Isi dengan URL API kredensial dari dashboard Metered (lihat README), contoh:
-  // 'https://NAMAAPP.metered.live/api/v1/turn/credentials?apiKey=XXXXXXXX'
+  // TURN server (wajib agar peserta beda jaringan bisa tersambung). Pilih salah satu cara:
+  // Cara 1: username & password kredensial dari dashboard Metered (menu Credentials)
+  TURN_USERNAME: '',
+  TURN_PASSWORD: '',
+  // Cara 2: URL API kredensial Metered, contoh 'https://NAMAAPP.metered.live/api/v1/turn/credentials?apiKey=XXXX'
   TURN_API_URL: ''
 };
 
@@ -445,6 +447,16 @@ function cleanActions_(list) {
 
 /* ---------- TURN server: ambil kredensial dari Metered, disimpan di cache 6 jam ---------- */
 function iceServers_() {
+  if (CFG.TURN_USERNAME && CFG.TURN_PASSWORD) {
+    const u = CFG.TURN_USERNAME, c = CFG.TURN_PASSWORD;
+    return [
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      { urls: 'turn:global.relay.metered.ca:80', username: u, credential: c },
+      { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: u, credential: c },
+      { urls: 'turn:global.relay.metered.ca:443', username: u, credential: c },
+      { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: u, credential: c }
+    ];
+  }
   if (!CFG.TURN_API_URL) return [];
   const cache = CacheService.getScriptCache();
   const hit = cache.get('ice_servers');
@@ -463,7 +475,7 @@ function iceServers_() {
 function testTurn() {
   CacheService.getScriptCache().remove('ice_servers');
   const list = iceServers_();
-  Logger.log(list.length ? ('OK, ' + list.length + ' server TURN/STUN diterima: ' + list.map(function (x) { return x.urls; }).join(', ')) : 'GAGAL: TURN_API_URL kosong atau salah');
+  Logger.log(list.length ? ('OK, ' + list.length + ' server TURN/STUN diterima: ' + list.map(function (x) { return x.urls; }).join(', ')) : 'GAGAL: isi TURN_USERNAME + TURN_PASSWORD (atau TURN_API_URL) di CFG');
 }
 
 /* ---------- foto profil (disimpan per ID karyawan, dipakai lagi di meeting berikutnya) ---------- */
