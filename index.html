@@ -79,6 +79,15 @@ svg.i{width:18px;height:18px;flex-shrink:0}
 .meet-card{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:10px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
 .meet-card b{font-size:15px}
 .row2{display:flex;gap:10px}
+.picker{position:relative}
+.pick-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--card);border:1px solid var(--line2);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.pick-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:10px 14px;border:none;background:transparent;text-align:left;min-height:44px}
+.pick-list button:hover,.pick-list button.act{background:var(--btn)}
+.pick-list .k{font-size:12px;color:var(--muted)}
+.pick-list .empty{padding:12px 14px;color:var(--muted);font-size:13px}
+.picked{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--orsoft);border:1px solid var(--or)}
+.picked .grow div:first-child{font-weight:600;color:var(--ortext)}
+.hint{font-size:12px;color:var(--muted);line-height:1.5}
 .row2>*{flex:1}
 
 /* room */
@@ -220,15 +229,15 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
 
       <form id="fJoin1" class="lobby-form" autocomplete="off">
         <h2>Siap bergabung?</h2>
-        <div class="field"><label for="jName">Nama tampilan</label><input id="jName" class="input" maxlength="60" required></div>
         <div class="field"><label for="jRoom">Kode room</label><input id="jRoom" class="input" maxlength="20" placeholder="BMA-XXX-XX" style="letter-spacing:.05em;text-transform:uppercase" required></div>
         <button class="btn primary block" type="submit" id="bNext">Lanjut</button>
       </form>
 
       <form id="fJoin2" class="lobby-form hidden" autocomplete="off">
-        <h2>Masukkan PIN</h2>
+        <h2>Masuk dengan akun Fusion4</h2>
         <div class="meet-card"><b id="j2Title"></b><span class="muted small" id="j2Info"></span></div>
-        <div class="field"><label for="jPin">PIN meeting</label><input id="jPin" class="input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" required style="letter-spacing:.3em"></div>
+        <div class="field picker" id="jPicker"><label for="jEmp">Nama karyawan</label></div>
+        <div class="field"><label for="jPin">PIN Fusion4</label><input id="jPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
         <div class="row2">
           <button class="btn ghost" type="button" id="bBack">Kembali</button>
           <button class="btn primary" type="submit" id="bJoin">Gabung Meeting</button>
@@ -238,11 +247,9 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
       <form id="fCreate" class="lobby-form hidden" autocomplete="off">
         <h2>Buat meeting baru</h2>
         <div class="field"><label for="cTitle">Judul meeting</label><input id="cTitle" class="input" maxlength="100" placeholder="Contoh: Rapat Koordinasi Mingguan" required></div>
-        <div class="field"><label for="cName">Nama Anda (host)</label><input id="cName" class="input" maxlength="60" required></div>
-        <div class="row2">
-          <div class="field"><label for="cPin">PIN (4–8 angka)</label><input id="cPin" class="input" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></div>
-          <div class="field"><label for="cPin2">Ulangi PIN</label><input id="cPin2" class="input" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></div>
-        </div>
+        <div class="field picker" id="cPicker"><label for="cEmp">Nama Anda (host)</label></div>
+        <div class="field"><label for="cPin">PIN Fusion4</label><input id="cPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
+        <div class="hint">Hanya karyawan dengan hak Author/PIC di Fusion4 SmartGate yang bisa membuat meeting.</div>
         <button class="btn primary block" type="submit" id="bCreate">Buat &amp; Masuk</button>
       </form>
 
@@ -376,6 +383,9 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
    ===================================================================== */
 const CONFIG = {
   // URL Web App dari Google Apps Script (Code.gs). Kosong = mode uji lokal.
+  // Supabase Fusion4 SmartGate (untuk pencarian nama karyawan)
+  SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
+  SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz',
   GAS_URL: 'https://script.google.com/macros/s/AKfycbzc5gvyWOWjzgh7_OTm5d5ep-U2nChGLNCX5NMTT3dzW3q_-HKOlLC-wIffijtIzXVOfg/exec',
   MAX_KAMERA: 4,                 // kamera menyala bersamaan
   MAX_PDF_MB: 20,                // batas ukuran PDF untuk Slide Sinkron
@@ -456,19 +466,21 @@ function mockApi(action, d) {
   try {
     switch (action) {
       case 'createMeeting': {
-        if (!/^\d{4,8}$/.test(d.pin)) return fail('PIN harus 4–8 digit angka');
+        const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah (mode uji: PIN 123456)');
+        if (!u.canHost) return fail('Hanya karyawan dengan hak Author/PIC yang bisa membuat meeting.');
         const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];
         const room = 'BMA-' + s.slice(0, 3) + '-' + s.slice(3);
-        db.meetings[normRoom(room)] = { room, title: d.title, host: d.name, pin: d.pin, status: 'Aktif', created: now, max: 15 }; save();
-        return Promise.resolve({ ok: true, room, title: d.title, host: d.name });
+        db.meetings[normRoom(room)] = { room, title: d.title, host: u.nama, status: 'Aktif', created: now, max: 15 }; save();
+        return Promise.resolve({ ok: true, room, title: d.title, host: u.nama });
       }
       case 'checkRoom': { const m = find(d.room); if (m.status !== 'Aktif') return fail('Meeting ini sudah selesai'); return Promise.resolve({ ok: true, room: m.room, title: m.title, host: m.host, active: active(m.room).length, max: m.max }); }
       case 'join': {
         const m = find(d.room); if (m.status !== 'Aktif') return fail('Meeting ini sudah selesai');
-        if (String(d.pin) !== m.pin) return fail('PIN salah');
+        const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah (mode uji: PIN 123456)');
+        db.hadir.filter(h => h.room === m.room && h.kid === u.id && !h.out).forEach(h => { h.out = now; h.dur = 0; });
         const act = active(m.room); if (act.length >= m.max) return fail('Room penuh');
-        const id = rid(); db.hadir.push({ id, room: m.room, name: d.name, peerId: d.peerId, in: now, out: '', seen: now }); save();
-        return Promise.resolve({ ok: true, attendId: id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.created, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
+        const id = rid(); db.hadir.push({ id, room: m.room, kid: u.id, name: u.nama, peerId: d.peerId, in: now, out: '', seen: now }); save();
+        return Promise.resolve({ ok: true, attendId: id, name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.created, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
       }
       case 'ping': {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
@@ -558,15 +570,78 @@ const S = {
 /* =====================================================================
    LOBBY
    ===================================================================== */
-const LS_NAME = 'bimameet_name';
+const LS_EMP = 'bimameet_emp';
 let pvMeter = null, lobbyRaf = 0;
 
 function lobbyErr(msg) { const e = $('#lobbyErr'); if (!msg) { e.classList.add('hidden'); return; } e.textContent = msg; e.classList.remove('hidden'); }
 function setLobbyTab(t) {
   $('#tabJoin').classList.toggle('active', t === 'join'); $('#tabCreate').classList.toggle('active', t === 'create');
   $('#fJoin1').classList.toggle('hidden', t !== 'join'); $('#fJoin2').classList.add('hidden'); $('#fCreate').classList.toggle('hidden', t !== 'create');
-  lobbyErr('');
+  lobbyErr(''); renderPreview();
 }
+
+/* ---------- pemilih nama karyawan (Fusion4) ---------- */
+const MOCK_EMP = [
+  { id: 1, nama: 'Bima Contoh', kualifikasi: 'Project Manager', canHost: true },
+  { id: 2, nama: 'Rina Contoh', kualifikasi: 'Admin', canHost: false },
+  { id: 3, nama: 'Andi Contoh', kualifikasi: 'Supervisor', canHost: true },
+  { id: 4, nama: 'Dedi Contoh', kualifikasi: 'Foreman', canHost: false }
+];
+async function searchKaryawan(q) {
+  q = q.trim(); if (q.length < 2) return [];
+  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY) return MOCK_EMP.filter(x => x.nama.toLowerCase().includes(q.toLowerCase()));
+  const res = await fetch(CONFIG.SUPABASE_URL + '/rest/v1/rpc/meet_search_karyawan', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY }, body: JSON.stringify({ p_query: q })
+  });
+  if (!res.ok) throw new Error('Pencarian nama gagal (' + res.status + ')');
+  return (await res.json()).map(x => ({ id: x.id, nama: x.nama, kualifikasi: x.kualifikasi || '', canHost: !!x.can_host }));
+}
+function makePicker(box, inputId, hostOnly) {
+  const st = { sel: null, items: [], act: -1, seq: 0 };
+  box.insertAdjacentHTML('beforeend', `<input id="${inputId}" class="input" autocomplete="off" placeholder="Ketik minimal 2 huruf nama Anda…" role="combobox" aria-expanded="false">
+    <div class="picked hidden"><span class="av-s"></span><div class="grow"><div></div><div class="small muted"></div></div><button type="button" class="btn ghost" style="min-height:36px;padding:6px 10px;font-size:12px">Ganti</button></div>
+    <div class="pick-list hidden" role="listbox"></div>`);
+  const inp = box.querySelector('input'), list = box.querySelector('.pick-list'), picked = box.querySelector('.picked');
+  const close = () => { list.classList.add('hidden'); inp.setAttribute('aria-expanded', 'false'); };
+  const draw = () => {
+    if (!st.items.length) { list.innerHTML = `<div class="empty">${inp.value.trim().length < 2 ? 'Ketik minimal 2 huruf' : (hostOnly ? 'Tidak ditemukan karyawan dengan hak Author/PIC' : 'Nama tidak ditemukan')}</div>`; }
+    else list.innerHTML = st.items.map((x, i) => `<button type="button" role="option" data-i="${i}" class="${i === st.act ? 'act' : ''}"><span>${esc(x.nama)}</span><span class="k">${esc(x.kualifikasi || '—')}</span></button>`).join('');
+    list.classList.remove('hidden'); inp.setAttribute('aria-expanded', 'true');
+  };
+  const choose = x => {
+    st.sel = x; close(); inp.classList.add('hidden'); picked.classList.remove('hidden');
+    picked.querySelector('.av-s').textContent = initials(x.nama); picked.querySelector('.av-s').style.background = colorFor(x.nama);
+    picked.querySelector('.grow div:first-child').textContent = x.nama; picked.querySelector('.grow .small').textContent = x.kualifikasi || '';
+    try { localStorage.setItem(LS_EMP, JSON.stringify(x)); } catch (_) {}
+    renderPreview();
+    const pin = box.parentElement.querySelector('input[type=password]'); if (pin) pin.focus();
+  };
+  const reset = () => { st.sel = null; picked.classList.add('hidden'); inp.classList.remove('hidden'); inp.value = ''; inp.focus(); renderPreview(); };
+  let t = 0;
+  inp.addEventListener('input', () => {
+    clearTimeout(t); const q = inp.value; st.act = -1;
+    if (q.trim().length < 2) { st.items = []; draw(); return; }
+    t = setTimeout(async () => {
+      const seq = ++st.seq;
+      try { let r = await searchKaryawan(q); if (hostOnly) r = r.filter(x => x.canHost); if (seq === st.seq) { st.items = r; draw(); } }
+      catch (e) { list.innerHTML = `<div class="empty">${esc(e.message)}</div>`; list.classList.remove('hidden'); }
+    }, 300);
+  });
+  inp.addEventListener('keydown', e => {
+    if (list.classList.contains('hidden') || !st.items.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); st.act = (st.act + 1) % st.items.length; draw(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); st.act = (st.act - 1 + st.items.length) % st.items.length; draw(); }
+    else if (e.key === 'Enter') { e.preventDefault(); choose(st.items[Math.max(0, st.act)]); }
+    else if (e.key === 'Escape') close();
+  });
+  list.addEventListener('mousedown', e => { const b = e.target.closest('button[data-i]'); if (b) { e.preventDefault(); choose(st.items[Number(b.dataset.i)]); } });
+  inp.addEventListener('blur', () => setTimeout(close, 150));
+  picked.querySelector('button').onclick = reset;
+  return { get: () => st.sel, set: x => { if (x && (!hostOnly || x.canHost)) choose(x); } };
+}
+const pickJoin = makePicker($('#jPicker'), 'jEmp', false);
+const pickCreate = makePicker($('#cPicker'), 'cEmp', true);
+
 function renderPreview() {
   const mic = S.me.mic && MD.realMic;
   $('#pvMic').className = 'pill' + (mic ? '' : ' off'); $('#pvMic').innerHTML = (mic ? IC.mic : IC.micOff) + (mic ? 'Mic aktif' : 'Mic mati');
@@ -574,8 +649,9 @@ function renderPreview() {
   const v = $('#pv');
   if (S.me.cam && MD.cam) { v.srcObject = new MediaStream([MD.cam]); v.classList.remove('hidden'); $('#pvAvatar').classList.add('hidden'); }
   else { v.srcObject = null; v.classList.add('hidden'); $('#pvAvatar').classList.remove('hidden'); }
-  const nm = $('#jName').value || $('#cName').value || '?';
-  $('#pvInit').textContent = initials(nm); $('#pvInit').style.background = colorFor(nm);
+  const emp = (typeof pickJoin !== 'undefined') && ($('#tabCreate').classList.contains('active') ? pickCreate.get() : pickJoin.get());
+  const nm = emp ? emp.nama : '?';
+  $('#pvInit').textContent = emp ? initials(nm) : '?'; $('#pvInit').style.background = colorFor(nm);
   $('#pvMicState').textContent = !MD.realMic ? 'Mikrofon tidak tersedia' : (mic ? 'Bicara untuk tes' : 'Mikrofon dimatikan');
 }
 function lobbyLoop() {
@@ -586,8 +662,8 @@ function lobbyLoop() {
 }
 async function initLobby() {
   if (DEMO) $('#demoBadge').classList.remove('hidden');
-  const nm = localStorage.getItem(LS_NAME) || '';
-  $('#jName').value = nm; $('#cName').value = nm;
+  let last = null; try { last = JSON.parse(localStorage.getItem(LS_EMP) || 'null'); } catch (_) {}
+  if (last && last.id) { pickJoin.set(last); pickCreate.set(last); }
   const q = new URLSearchParams(location.search).get('room');
   if (q) $('#jRoom').value = q.toUpperCase();
   renderPreview();
@@ -598,7 +674,6 @@ async function initLobby() {
 
 $('#tabJoin').onclick = () => setLobbyTab('join');
 $('#tabCreate').onclick = () => setLobbyTab('create');
-$('#jName').oninput = renderPreview; $('#cName').oninput = renderPreview;
 $('#pvMic').onclick = () => {
   if (!MD.realMic) { toast('Mikrofon tidak tersedia. Izinkan akses mikrofon di browser lalu muat ulang halaman.'); return; }
   S.me.mic = !S.me.mic; renderPreview();
@@ -614,36 +689,38 @@ function busy(btn, on, label) { btn.disabled = on; if (on) { btn.dataset.l = btn
 
 $('#fJoin1').onsubmit = async e => {
   e.preventDefault(); lobbyErr('');
-  const name = $('#jName').value.trim(), room = $('#jRoom').value.trim();
-  if (!name || !room) return lobbyErr('Isi nama dan kode room.');
+  const room = $('#jRoom').value.trim();
+  if (!room) return lobbyErr('Isi kode room.');
   busy($('#bNext'), true, 'Memeriksa room…');
   try {
     const r = await api('checkRoom', { room });
-    S.pendingJoin = { room: r.room, name };
+    S.pendingJoin = { room: r.room };
     $('#j2Title').textContent = r.title;
     $('#j2Info').textContent = 'Kode ' + r.room + ' · Host: ' + r.host + ' · ' + r.active + ' peserta di dalam · maks. ' + r.max;
-    $('#fJoin1').classList.add('hidden'); $('#fJoin2').classList.remove('hidden'); $('#jPin').value = ''; $('#jPin').focus();
+    $('#fJoin1').classList.add('hidden'); $('#fJoin2').classList.remove('hidden'); $('#jPin').value = '';
+    (pickJoin.get() ? $('#jPin') : $('#jEmp')).focus();
   } catch (err) { lobbyErr(err.message); }
   busy($('#bNext'), false);
 };
 $('#fJoin2').onsubmit = async e => {
   e.preventDefault(); lobbyErr('');
-  const pin = $('#jPin').value.trim();
-  if (!/^\d{4,8}$/.test(pin)) return lobbyErr('PIN berupa 4–8 digit angka.');
-  busy($('#bJoin'), true, 'Menghubungkan…');
-  try { await enterRoom({ ...S.pendingJoin, pin }); } catch (err) { lobbyErr(err.message || String(err)); }
+  const emp = pickJoin.get(), pin = $('#jPin').value.trim();
+  if (!emp) return lobbyErr('Pilih nama Anda dari daftar.');
+  if (!pin) return lobbyErr('Masukkan PIN Fusion4 Anda.');
+  busy($('#bJoin'), true, 'Memverifikasi…');
+  try { await enterRoom({ room: S.pendingJoin.room, karyawanId: emp.id, pin }); } catch (err) { lobbyErr(err.message || String(err)); }
   busy($('#bJoin'), false);
 };
 $('#fCreate').onsubmit = async e => {
   e.preventDefault(); lobbyErr('');
-  const title = $('#cTitle').value.trim(), name = $('#cName').value.trim(), pin = $('#cPin').value.trim(), pin2 = $('#cPin2').value.trim();
-  if (!title || !name) return lobbyErr('Isi judul meeting dan nama Anda.');
-  if (!/^\d{4,8}$/.test(pin)) return lobbyErr('PIN harus 4–8 digit angka.');
-  if (pin !== pin2) return lobbyErr('Ulangi PIN tidak sama.');
+  const title = $('#cTitle').value.trim(), emp = pickCreate.get(), pin = $('#cPin').value.trim();
+  if (!title) return lobbyErr('Isi judul meeting.');
+  if (!emp) return lobbyErr('Pilih nama Anda dari daftar.');
+  if (!pin) return lobbyErr('Masukkan PIN Fusion4 Anda.');
   busy($('#bCreate'), true, 'Membuat meeting…');
   try {
-    const r = await api('createMeeting', { title, name, pin });
-    await enterRoom({ room: r.room, name, pin, created: true });
+    const r = await api('createMeeting', { title, karyawanId: emp.id, pin });
+    await enterRoom({ room: r.room, karyawanId: emp.id, pin, created: true });
   } catch (err) { lobbyErr(err.message || String(err)); }
   busy($('#bCreate'), false);
 };
@@ -662,19 +739,18 @@ function openPeer(id) {
   });
 }
 
-async function enterRoom({ room, name, pin, created }) {
+async function enterRoom({ room, karyawanId, pin, created }) {
   if (typeof Peer === 'undefined') throw new Error('Library PeerJS gagal dimuat. Cek koneksi internet.');
-  localStorage.setItem(LS_NAME, name);
   audioCtx();
   await ensureMic();
   buildLocalStream();
   const peerId = 'bimameet-' + normRoom(room) + '-' + rid() + rid().slice(0, 4);
   const peer = await openPeer(peerId);
   let j;
-  try { j = await api('join', { room, pin, name, peerId }); }
+  try { j = await api('join', { room, karyawanId, pin, peerId }); }
   catch (e) { peer.destroy(); throw e; }
 
-  Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name, pin, attendId: j.attendId, joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
+  Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name: j.name, karyawanId: j.karyawanId, attendId: j.attendId, joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
   if (!MD.realMic) S.me.mic = false;
   MD.audioTrack.enabled = S.me.mic;
   history.replaceState(null, '', location.pathname + '?room=' + encodeURIComponent(S.room));

@@ -2,6 +2,8 @@
 
 Aplikasi meeting online internal: video/audio P2P (PeerJS), chat, share layar, Slide Sinkron (PDF), notulen tersinkron, dan daftar hadir otomatis ke Google Sheet.
 
+Login memakai **nama karyawan + PIN Fusion4 SmartGate** (kolom `PasswordHas` di `paswordTbl` Supabase), diverifikasi di sisi server oleh Apps Script lewat RPC `meet_login`.
+
 **Isi paket**
 
 | File | Fungsi |
@@ -16,8 +18,8 @@ Aplikasi meeting online internal: video/audio P2P (PeerJS), chat, share layar, S
 1. Buat **Google Sheet baru**, beri nama misalnya `BIMA Meet - Data`.
 2. Menu **Ekstensi → Apps Script**. Hapus isi `Code.gs` bawaan, lalu tempel seluruh isi file `Code.gs` dari paket ini. Simpan.
 3. Klik ikon gerigi **Setelan proyek** → **Zona waktu**: pilih `(GMT+08:00) Makassar` (atau zona waktu kantor).
-4. Di editor, pilih fungsi **`setup`** → klik **Jalankan**. Izinkan akses saat diminta.
-   Sheet `Meeting`, `Kehadiran`, `Notulen`, dan `ActionItem` akan dibuat otomatis.
+4. Di editor, pilih fungsi **`setup`** → klik **Jalankan**. Izinkan akses saat diminta, termasuk izin **"terhubung ke layanan eksternal"** (dipakai untuk cek PIN ke Supabase).
+   Sheet `Meeting`, `Kehadiran`, `Notulen`, dan `ActionItem` akan dibuat otomatis, dan baris judulnya disesuaikan ke versi terbaru.
 5. Klik **Terapkan → Deployment baru** → jenis **Aplikasi web**:
    - Jalankan sebagai: **Saya**
    - Yang memiliki akses: **Siapa saja**
@@ -34,6 +36,8 @@ GAS_URL: 'https://script.google.com/macros/s/XXXXXXXX/exec',
 ```
 
 Kalau `GAS_URL` dibiarkan kosong, aplikasi berjalan dalam **mode uji**: data hanya tersimpan di browser itu sendiri. Mode ini bisa dicoba dengan membuka dua tab di browser yang sama.
+
+`SUPABASE_URL` dan `SUPABASE_KEY` sudah terisi dengan project Fusion4 SmartGate. Key ini publishable key, yang memang aman dipasang di halaman web.
 
 ## 3. Upload ke GitHub Pages
 
@@ -77,14 +81,14 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 
 ## Cara pakai
 
-**Host**
-1. Buka aplikasi → tab **Buat Meeting Baru** → isi judul, nama, dan PIN (4–8 angka).
-2. Kode room dan link undangan muncul. Bagikan link, dan kirim PIN **secara terpisah**.
+**Host** (hanya karyawan yang punya Author/PIC di Fusion4)
+1. Buka aplikasi → tab **Buat Meeting Baru** → isi judul → cari dan pilih nama Anda → masukkan PIN Fusion4.
+2. Kode room dan link undangan muncul. Bagikan link atau kode room ke peserta.
 3. Untuk mengakhiri meeting: **Keluar → Akhiri meeting untuk semua**. Notulen otomatis tersimpan dan jam keluar semua peserta tercatat.
 
-**Peserta**
-1. Buka link (kode room terisi otomatis) → isi nama → **Lanjut**.
-2. Masukkan **PIN** → **Gabung Meeting**.
+**Peserta** (semua karyawan aktif di paswordTbl)
+1. Buka link (kode room terisi otomatis) → **Lanjut**.
+2. Cari dan pilih nama Anda → masukkan **PIN Fusion4** → **Gabung Meeting**.
 
 **Fitur di dalam room**
 
@@ -102,16 +106,26 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 
 - Nyaman sampai **12–15 peserta** dengan audio saja (batas room diatur `MAX_PESERTA` di `Code.gs`, default 15).
 - Video, audio, dan chat langsung antar browser dan tidak direkam.
-- 5 kali salah PIN berturut-turut membuat room terkunci 10 menit.
+- 5 kali salah PIN membuat akun karyawan terkunci 15 menit. Penghitung salah PIN ini sama dengan login portal Fusion4.
+- Satu karyawan hanya tercatat satu kali per room. Kalau gabung ulang (refresh atau pindah perangkat), sesi lamanya otomatis ditutup.
 - Browser yang didukung: Chrome, Edge, Firefox, dan Safari terbaru. Share layar tidak tersedia di HP.
 
 ## Struktur Google Sheet
 
 | Sheet | Kolom |
 |---|---|
-| Meeting | Kode Room, Judul, Host, PIN Hash, Salt, Maks Peserta, Status, Dibuat, Selesai |
-| Kehadiran | ID, Kode Room, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif |
+| Meeting | Kode Room, Judul, Host, ID Host, Maks Peserta, Status, Dibuat, Selesai |
+| Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif |
 | Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada |
 | ActionItem | Kode Room, No, Tugas, PIC, Target, Status, Disimpan Pada |
 
-PIN tidak disimpan dalam bentuk asli, hanya hash SHA-256 dengan salt.
+PIN tidak pernah disimpan di Google Sheet. Pencocokan PIN dilakukan oleh fungsi `meet_login` di Supabase.
+
+## Fungsi Supabase yang dipakai
+
+| RPC | Fungsi |
+|---|---|
+| `meet_search_karyawan(p_query)` | Cari nama karyawan aktif (maks. 8 hasil) beserta tanda boleh membuat meeting. Dipanggil langsung dari browser. |
+| `meet_login(p_id, p_pin)` | Verifikasi PIN, kembalikan nama, jabatan, dan hak host. Dipanggil dari Apps Script. |
+
+Kedua fungsi ini fungsi baru khusus BIMA Meet. Fungsi portal Fusion4 yang sudah ada tidak diubah.

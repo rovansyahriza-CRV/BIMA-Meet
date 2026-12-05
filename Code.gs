@@ -2,11 +2,13 @@
  * BIMA Meet — Backend Google Apps Script
  * ---------------------------------------
  * Menyimpan data meeting, daftar hadir, notulen dan action item ke Google Sheet.
+ * Login peserta memakai PIN karyawan Fusion4 SmartGate (paswordTbl di Supabase),
+ * diverifikasi di sisi server lewat RPC meet_login.
  *
  * Cara pasang (ringkas, detail di README.md):
  * 1. Buat Google Sheet baru → Ekstensi → Apps Script → tempel file ini.
  * 2. Setelan proyek → Zona waktu: Asia/Makassar (atau sesuai kantor).
- * 3. Jalankan fungsi setup() sekali (izinkan akses).
+ * 3. Jalankan fungsi setup() sekali (izinkan akses, termasuk "terhubung ke layanan eksternal").
  * 4. Terapkan → Deployment baru → Aplikasi web
  *      Jalankan sebagai : Saya
  *      Akses            : Siapa saja
@@ -16,27 +18,35 @@
 const CFG = {
   MAX_PESERTA: 15,      // batas peserta per room
   STALE_MENIT: 3,       // peserta dianggap keluar jika tidak ada ping selama ini
-  MAX_GAGAL_PIN: 5,     // salah PIN berturut-turut sebelum room dikunci sementara
-  KUNCI_DETIK: 600      // lama kunci setelah terlalu banyak salah PIN (10 menit)
+  // Supabase Fusion4 SmartGate (publishable key memang aman untuk sisi klien)
+  SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
+  SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz'
 };
 
 const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem' };
 
 const HEAD = {
-  Meeting:    ['Kode Room', 'Judul', 'Host', 'PIN Hash', 'Salt', 'Maks Peserta', 'Status', 'Dibuat', 'Selesai'],
-  Kehadiran:  ['ID', 'Kode Room', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif'],
+  Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Maks Peserta', 'Status', 'Dibuat', 'Selesai'],
+  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada'],
   ActionItem: ['Kode Room', 'No', 'Tugas', 'PIC', 'Target', 'Status', 'Disimpan Pada']
 };
 
 // Kolom (0-based) yang sering dipakai
-const M = { CODE: 0, TITLE: 1, HOST: 2, HASH: 3, SALT: 4, MAX: 5, STATUS: 6, CREATED: 7, ENDED: 8 };
-const H = { ID: 0, CODE: 1, NAME: 2, PEER: 3, IN: 4, OUT: 5, DUR: 6, SEEN: 7 };
+const M = { CODE: 0, TITLE: 1, HOST: 2, HOSTID: 3, MAX: 4, STATUS: 5, CREATED: 6, ENDED: 7 };
+const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8 };
 
 /* ============ SETUP ============ */
 
 function setup() {
-  Object.keys(HEAD).forEach(sheet_);
+  Object.keys(HEAD).forEach(function (name) {
+    const sh = sheet_(name);
+    // pastikan baris judul sesuai versi terbaru
+    sh.getRange(1, 1, 1, HEAD[name].length).setValues([HEAD[name]])
+      .setFontWeight('bold').setBackground('#E95225').setFontColor('#FFFFFF');
+  });
+  // uji koneksi ke Supabase (sekaligus memicu izin layanan eksternal)
+  UrlFetchApp.fetch(CFG.SUPABASE_URL + '/rest/v1/', { headers: { apikey: CFG.SUPABASE_KEY }, muteHttpExceptions: true });
   SpreadsheetApp.getActive().toast('Sheet BIMA Meet siap dipakai', 'BIMA Meet', 5);
 }
 
@@ -80,6 +90,7 @@ function doPost(e) {
 }
 
 const ACTIONS = {
+  searchKaryawan: searchKaryawan_,
   createMeeting: createMeeting_,
   checkRoom: checkRoom_,
   join: join_,
@@ -92,13 +103,18 @@ const ACTIONS = {
 
 /* ============ AKSI ============ */
 
+function searchKaryawan_(r) {
+  const q = clean_(r.q, 60);
+  if (q.length < 2) return { ok: true, rows: [] };
+  const rows = rpc_('meet_search_karyawan', { p_query: q }) || [];
+  return { ok: true, rows: rows.map(function (x) { return { id: x.id, nama: x.nama, kualifikasi: x.kualifikasi || '', canHost: !!x.can_host }; }) };
+}
+
 function createMeeting_(r) {
   const title = clean_(r.title, 100);
-  const host = clean_(r.name, 60);
-  const pin = String(r.pin || '');
   if (!title) throw new Error('Judul meeting wajib diisi');
-  if (!host) throw new Error('Nama host wajib diisi');
-  if (!/^\d{4,8}$/.test(pin)) throw new Error('PIN harus 4–8 digit angka');
+  const user = login_(r.karyawanId, r.pin);
+  if (!user.can_host) throw new Error('Hanya karyawan dengan hak Author/PIC yang bisa membuat meeting.');
 
   const sh = sheet_(SH.MEETING);
   const used = {};
@@ -106,10 +122,8 @@ function createMeeting_(r) {
   let code;
   do { code = newCode_(); } while (used[norm_(code)]);
 
-  const salt = Utilities.getUuid();
-  const now = new Date();
-  sh.appendRow([code, title, host, hash_(salt, pin), salt, CFG.MAX_PESERTA, 'Aktif', now, '']);
-  return { ok: true, room: code, title: title, host: host };
+  sh.appendRow([code, title, user.nama, user.id, CFG.MAX_PESERTA, 'Aktif', new Date(), '']);
+  return { ok: true, room: code, title: title, host: user.nama };
 }
 
 function checkRoom_(r) {
@@ -120,34 +134,31 @@ function checkRoom_(r) {
 
 function join_(r) {
   const m = findMeeting_(r.room);
-  const name = clean_(r.name, 60);
   const peerId = String(r.peerId || '');
-  if (!name) throw new Error('Nama wajib diisi');
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(peerId)) throw new Error('ID koneksi tidak valid');
+  const user = login_(r.karyawanId, r.pin);
 
-  // Batasi percobaan PIN salah
-  const cache = CacheService.getScriptCache();
-  const failKey = 'pinfail_' + norm_(m.code);
-  const fails = Number(cache.get(failKey) || 0);
-  if (fails >= CFG.MAX_GAGAL_PIN) {
-    throw new Error('Terlalu banyak PIN salah. Room dikunci sementara, coba lagi 10 menit lagi.');
+  const now = new Date();
+  // Tutup sesi lama orang yang sama di room ini (misalnya refresh / pindah perangkat)
+  const hSh = sheet_(SH.HADIR);
+  const vals = hSh.getDataRange().getValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (norm_(vals[i][H.CODE]) === norm_(m.code) && String(vals[i][H.KID]) === String(user.id) && !vals[i][H.OUT]) {
+      closeAttend_(i + 1, vals[i], now);
+    }
   }
-  if (hash_(m.salt, String(r.pin || '')) !== m.hash) {
-    cache.put(failKey, String(fails + 1), CFG.KUNCI_DETIK);
-    throw new Error('PIN salah. Sisa percobaan: ' + (CFG.MAX_GAGAL_PIN - fails - 1));
-  }
-  cache.remove(failKey);
 
   const active = activeRows_(m.code);
   if (active.length >= m.max) throw new Error('Room penuh (maks. ' + m.max + ' peserta)');
 
-  const now = new Date();
   const id = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
-  sheet_(SH.HADIR).appendRow([id, m.code, name, peerId, now, '', '', now]);
+  hSh.appendRow([id, m.code, user.id, user.nama, peerId, now, '', '', now]);
 
   return {
     ok: true,
     attendId: id,
+    name: user.nama,
+    karyawanId: user.id,
     room: m.code,
     title: m.title,
     host: m.host,
@@ -262,7 +273,7 @@ function findMeeting_(room, allowEnded) {
       if (!allowEnded && row[M.STATUS] !== 'Aktif') throw new Error('Meeting ini sudah selesai');
       return {
         rowNo: i + 1, code: row[M.CODE], title: row[M.TITLE], host: row[M.HOST],
-        hash: row[M.HASH], salt: row[M.SALT], max: Number(row[M.MAX]) || CFG.MAX_PESERTA,
+        max: Number(row[M.MAX]) || CFG.MAX_PESERTA,
         status: row[M.STATUS], created: row[M.CREATED]
       };
     }
@@ -313,9 +324,27 @@ function norm_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '
 
 function clean_(s, max) { return String(s == null ? '' : s).trim().slice(0, max || 200); }
 
-function hash_(salt, pin) {
-  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + pin, Utilities.Charset.UTF_8);
-  return Utilities.base64Encode(bytes);
+function rpc_(fn, payload) {
+  const res = UrlFetchApp.fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { apikey: CFG.SUPABASE_KEY },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  if (code >= 300) throw new Error('Server data karyawan tidak merespons (' + code + ')');
+  return JSON.parse(res.getContentText() || 'null');
+}
+
+function login_(karyawanId, pin) {
+  const id = Number(karyawanId);
+  pin = String(pin || '').trim();
+  if (!id) throw new Error('Pilih nama karyawan dari daftar');
+  if (!pin) throw new Error('PIN wajib diisi');
+  const u = rpc_('meet_login', { p_id: id, p_pin: pin });
+  if (!u || u.error) throw new Error((u && u.error) || 'Login gagal');
+  return u;
 }
 
 function iso_(d) {
