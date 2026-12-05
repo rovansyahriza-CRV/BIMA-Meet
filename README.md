@@ -64,7 +64,7 @@ Tanpa TURN, peserta yang berada di jaringan berbeda (WiFi kantor dengan data sel
 5. Di editor Apps Script, jalankan fungsi **`testTurn`** lalu lihat **Log eksekusi**. Harus muncul `OK, ... server TURN/STUN diterima`.
 6. **Terapkan → Kelola deployment → Edit → Versi baru → Terapkan.**
 
-Kredensial TURN dikirim ke peserta saat mereka masuk room, dan disimpan di cache selama 6 jam.
+Kredensial TURN dikirim ke peserta saat mereka masuk room. Saat `setup()` atau `testTurn` dijalankan, username dan password otomatis disimpan di **Script Properties**, jadi saat `Code.gs` diganti versi baru, kredensial tidak perlu diisi ulang.
 
 ## 5. (Opsional) PeerServer sendiri
 
@@ -111,9 +111,9 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Share layar | Mode dokumen (5 fps), tajam untuk slide, gambar, dan Excel. Hanya satu presenter dalam satu waktu. Hanya di laptop/PC. |
 | Slide Sinkron | Simpan PPT sebagai PDF lalu pilih file-nya. File dikirim sekali, setelah itu hanya nomor slide yang dikirim. Navigasi pakai tombol atau panah ← →. |
 | Chat | Pesan ke semua peserta. Peserta yang baru masuk menerima 50 pesan terakhir. |
-| Notulen | Semua peserta bisa mengedit dan perubahannya tersinkron. **Simpan ke Sheet** menyimpan ke sheet `Notulen` dan `ActionItem`. |
+| Notulen | Agenda dan tabel **Hasil Pembahasan** (No., Topik Bahasan, PIC, Status, Remarks). Semua peserta bisa mengedit dan perubahannya tersinkron. **Simpan ke Sheet** menyimpan ke sheet `Notulen` dan `Pembahasan`. |
 | Finalisasi & tanda tangan | Host klik **Finalisasi & minta tanda tangan**: isi MoM dikunci dan diberi hash SHA-256. Tiap peserta klik **Tanda tangani MoM**. Status siapa yang sudah/belum tanda tangan tampil langsung. **Revisi MoM** membuka edit lagi, dan tanda tangan lama tidak berlaku untuk versi berikutnya. |
-| Ekspor MoM (PDF) | File PDF berisi peserta, agenda, catatan, action item, dan kotak tanda tangan digital: QR, nama, jabatan, waktu, dan kode verifikasi. Sebelum final, PDF diberi tanda DRAFT. |
+| Ekspor MoM (PDF) | Format abu-abu tua + oranye: header (No. Dok, versi), info meeting (Subjek, tanggal, waktu, host, notulis), Peserta, Agenda, tabel Hasil Pembahasan dengan warna status, dan kotak tanda tangan digital QR. Sebelum final, PDF diberi tanda DRAFT. |
 | Verifikasi QR | Scan QR di PDF untuk membuka `?verify=SIG-XXXX`, yang menampilkan penanda tangan, waktu, versi, dan status **SAH** atau **TIDAK BERLAKU** (kalau MoM sudah direvisi). |
 | Foto profil | Tab **Peserta → Ganti foto**. Foto dipotong jadi kotak, dikecilkan, lalu disimpan di sheet `Profil` atas ID karyawan, sehingga otomatis terpakai lagi di meeting berikutnya sampai diganti atau dihapus. Kalau belum diatur, dipakai foto Digital Badge (kalau ada), lalu inisial nama. |
 | Hadir | Jam masuk/keluar dicatat otomatis. **Ekspor Excel** mengunduh file .xlsx. |
@@ -134,7 +134,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Meeting | Kode Room, Judul, Host, ID Host, Jadwal Mulai, Durasi (menit), Agenda, Maks Peserta, Status (Terjadwal/Aktif/Selesai/Dibatalkan), Dibuat, Dimulai, Selesai |
 | Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif, Jabatan |
 | Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada, Status, Versi, MoM Hash, Difinalisasi Oleh, Difinalisasi Pada |
-| ActionItem | Kode Room, No, Tugas, PIC, Target, Status, Disimpan Pada |
+| Pembahasan | Kode Room, No, Topik Bahasan, PIC, Status (Open/On Progress/Closed), Remarks, Disimpan Pada |
 | Profil | ID Karyawan, Nama, Foto (gambar kecil ±10–40 KB), Diubah |
 | TandaTangan | Kode Verifikasi, Kode Room, Judul, ID Karyawan, Nama, Jabatan, Waktu, MoM Hash, Versi |
 

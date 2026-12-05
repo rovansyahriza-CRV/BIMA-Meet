@@ -23,7 +23,9 @@ const CFG = {
   // Supabase Fusion4 SmartGate (publishable key memang aman untuk sisi klien)
   SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
   SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz',
-  // TURN server (wajib agar peserta beda jaringan bisa tersambung). Pilih salah satu cara:
+  // TURN server (wajib agar peserta beda jaringan bisa tersambung). Pilih salah satu cara.
+  // Cukup diisi SEKALI lalu jalankan setup(): nilainya disimpan di Script Properties,
+  // jadi saat Code.gs diganti versi baru, baris ini boleh dibiarkan kosong.
   // Cara 1: username & password kredensial dari dashboard Metered (menu Credentials)
   TURN_USERNAME: '',
   TURN_PASSWORD: '',
@@ -31,13 +33,14 @@ const CFG = {
   TURN_API_URL: ''
 };
 
-const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem', SIGN: 'TandaTangan', PROFIL: 'Profil' };
+const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ITEMS: 'Pembahasan', SIGN: 'TandaTangan', PROFIL: 'Profil' };
+const STATUS_ITEM = ['Open', 'On Progress', 'Closed'];
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
   Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
-  ActionItem: ['Kode Room', 'No', 'Tugas', 'PIC', 'Target', 'Status', 'Disimpan Pada'],
+  Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Remarks', 'Disimpan Pada'],
   Profil:     ['ID Karyawan', 'Nama', 'Foto', 'Diubah'],
   TandaTangan: ['Kode Verifikasi', 'Kode Room', 'Judul', 'ID Karyawan', 'Nama', 'Jabatan', 'Waktu', 'MoM Hash', 'Versi']
 };
@@ -52,6 +55,7 @@ const T = { CODE: 0, ROOM: 1, TITLE: 2, KID: 3, NAME: 4, JAB: 5, AT: 6, HASH: 7,
 /* ============ SETUP ============ */
 
 function setup() {
+  saveTurnProps_();
   migrateMeetingSheet_();
   Object.keys(HEAD).forEach(function (name) {
     const sh = sheet_(name);
@@ -316,22 +320,22 @@ function writeNotes_(m, r, by) {
   const now = new Date();
   // Notulen: satu baris per room (ditimpa saat disimpan ulang). Kolom status/hash tidak disentuh di sini.
   const nSh = sheet_(SH.NOTULEN);
-  const record = [m.code, m.title, m.started || m.sched, clean_(r.agenda, 5000), clean_(r.catatan, 20000), by, now];
+  const record = [m.code, m.title, m.started || m.sched, clean_(r.agenda, 5000), '', by, now];
   const cur = findNotulen_(m.code);
   let rowNo;
   if (cur) { rowNo = cur.rowNo; nSh.getRange(rowNo, 1, 1, record.length).setValues([record]); }
   else { nSh.appendRow(record.concat(['Draft', 0, '', '', ''])); rowNo = nSh.getLastRow(); }
 
-  // Action item: hapus milik room ini lalu tulis ulang
-  const aSh = sheet_(SH.ACTION);
-  const aVals = aSh.getDataRange().getValues();
-  for (let i = aVals.length - 1; i >= 1; i--) {
-    if (norm_(aVals[i][0]) === norm_(m.code)) aSh.deleteRow(i + 1);
+  // Hasil pembahasan: hapus milik room ini lalu tulis ulang
+  const iSh = sheet_(SH.ITEMS);
+  const iVals = iSh.getDataRange().getValues();
+  for (let i = iVals.length - 1; i >= 1; i--) {
+    if (norm_(iVals[i][0]) === norm_(m.code)) iSh.deleteRow(i + 1);
   }
-  const items = cleanActions_(r.actions).map(function (x, i) {
-    return [m.code, i + 1, x.task, x.pic, x.due, x.done ? 'Selesai' : 'Terbuka', now];
+  const items = cleanItems_(r.items).map(function (x, i) {
+    return [m.code, i + 1, x.topic, x.pic, x.status, x.remarks, now];
   });
-  if (items.length) aSh.getRange(aSh.getLastRow() + 1, 1, items.length, items[0].length).setValues(items);
+  if (items.length) iSh.getRange(iSh.getLastRow() + 1, 1, items.length, items[0].length).setValues(items);
 
   return { ok: true, savedAt: now.toISOString(), items: items.length, rowNo: rowNo };
 }
@@ -416,17 +420,17 @@ function momState_(code) {
   const cur = findNotulen_(code);
   if (!cur) return { status: 'Draft', version: 0, hash: '', signatures: [] };
   const row = cur.row;
-  const actions = sheet_(SH.ACTION).getDataRange().getValues().slice(1)
+  const items = sheet_(SH.ITEMS).getDataRange().getValues().slice(1)
     .filter(function (x) { return norm_(x[0]) === norm_(code); })
     .sort(function (a, b) { return Number(a[1]) - Number(b[1]); })
-    .map(function (x) { return { task: x[2], pic: x[3], due: x[4] instanceof Date ? Utilities.formatDate(x[4], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(x[4] || ''), done: x[5] === 'Selesai' }; });
+    .map(function (x) { return { topic: String(x[2] || ''), pic: String(x[3] || ''), status: String(x[4] || 'Open'), remarks: String(x[5] || '') }; });
   const sigs = sheet_(SH.SIGN).getDataRange().getValues().slice(1)
     .filter(function (x) { return norm_(x[T.ROOM]) === norm_(code) && row[N.HASH] && x[T.HASH] === row[N.HASH]; })
     .map(function (x) { return { code: x[T.CODE], karyawanId: x[T.KID], name: x[T.NAME], jabatan: x[T.JAB], signedAt: iso_(x[T.AT]) }; });
   return {
     status: row[N.STATUS] || 'Draft', version: Number(row[N.VER]) || 0, hash: row[N.HASH] || '',
     finalBy: row[N.FBY] || '', finalAt: iso_(row[N.FAT]),
-    agenda: String(row[N.AGENDA] || ''), catatan: String(row[N.NOTES] || ''), actions: actions,
+    agenda: String(row[N.AGENDA] || ''), items: items,
     signatures: row[N.STATUS] === 'Final' ? sigs : []
   };
 }
@@ -434,21 +438,40 @@ function momState_(code) {
 function momContent_(m, r) {
   return {
     room: m.code, title: m.title,
-    agenda: clean_(r.agenda, 5000), catatan: clean_(r.catatan, 20000),
-    actions: cleanActions_(r.actions).map(function (x) { return [x.task, x.pic, x.due, !!x.done]; })
+    agenda: clean_(r.agenda, 5000),
+    items: cleanItems_(r.items).map(function (x) { return [x.topic, x.pic, x.status, x.remarks]; })
   };
 }
 
-function cleanActions_(list) {
+function cleanItems_(list) {
   return (Array.isArray(list) ? list : []).slice(0, 100)
-    .filter(function (x) { return x && clean_(x.task, 500); })
-    .map(function (x) { return { task: clean_(x.task, 500), pic: clean_(x.pic, 80), due: clean_(x.due, 20), done: !!x.done }; });
+    .filter(function (x) { return x && clean_(x.topic, 1000); })
+    .map(function (x) {
+      const st = STATUS_ITEM.indexOf(String(x.status)) >= 0 ? String(x.status) : 'Open';
+      return { topic: clean_(x.topic, 1000), pic: clean_(x.pic, 80), status: st, remarks: clean_(x.remarks, 1000) };
+    });
 }
 
 /* ---------- TURN server: ambil kredensial dari Metered, disimpan di cache 6 jam ---------- */
+function turnCfg_() {
+  const p = PropertiesService.getScriptProperties();
+  return {
+    user: CFG.TURN_USERNAME || p.getProperty('TURN_USERNAME') || '',
+    pass: CFG.TURN_PASSWORD || p.getProperty('TURN_PASSWORD') || '',
+    url: CFG.TURN_API_URL || p.getProperty('TURN_API_URL') || ''
+  };
+}
+
+function saveTurnProps_() {
+  const p = PropertiesService.getScriptProperties();
+  if (CFG.TURN_USERNAME && CFG.TURN_PASSWORD) p.setProperties({ TURN_USERNAME: CFG.TURN_USERNAME, TURN_PASSWORD: CFG.TURN_PASSWORD });
+  if (CFG.TURN_API_URL) p.setProperty('TURN_API_URL', CFG.TURN_API_URL);
+}
+
 function iceServers_() {
-  if (CFG.TURN_USERNAME && CFG.TURN_PASSWORD) {
-    const u = CFG.TURN_USERNAME, c = CFG.TURN_PASSWORD;
+  const tc = turnCfg_();
+  if (tc.user && tc.pass) {
+    const u = tc.user, c = tc.pass;
     return [
       { urls: 'stun:stun.relay.metered.ca:80' },
       { urls: 'turn:global.relay.metered.ca:80', username: u, credential: c },
@@ -457,12 +480,12 @@ function iceServers_() {
       { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: u, credential: c }
     ];
   }
-  if (!CFG.TURN_API_URL) return [];
+  if (!tc.url) return [];
   const cache = CacheService.getScriptCache();
   const hit = cache.get('ice_servers');
   if (hit) return JSON.parse(hit);
   try {
-    const res = UrlFetchApp.fetch(CFG.TURN_API_URL, { muteHttpExceptions: true });
+    const res = UrlFetchApp.fetch(tc.url, { muteHttpExceptions: true });
     if (res.getResponseCode() !== 200) return [];
     const list = JSON.parse(res.getContentText());
     if (!Array.isArray(list)) return [];
@@ -473,6 +496,7 @@ function iceServers_() {
 
 // Jalankan manual dari editor untuk mengecek TURN sudah benar
 function testTurn() {
+  saveTurnProps_();
   CacheService.getScriptCache().remove('ice_servers');
   const list = iceServers_();
   Logger.log(list.length ? ('OK, ' + list.length + ' server TURN/STUN diterima: ' + list.map(function (x) { return x.urls; }).join(', ')) : 'GAGAL: isi TURN_USERNAME + TURN_PASSWORD (atau TURN_API_URL) di CFG');

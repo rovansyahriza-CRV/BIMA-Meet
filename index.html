@@ -173,6 +173,10 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .act .r{display:flex;gap:6px;align-items:center}
 .ai{min-width:0;flex:1;padding:8px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--bg);font-size:13px;outline:none}
 .act input[type=checkbox]{width:18px;height:18px;accent-color:var(--or)}
+.act .no{width:26px;height:26px;border-radius:7px;background:var(--btn);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+.act textarea.ai{resize:vertical;min-height:38px;line-height:1.4;font-family:inherit}
+.act select.ai{flex:0 0 120px;cursor:pointer}
+.act select.ai.st-Open{color:#FCA5A5}.act select.ai.st-On{color:#FCD34D}.act select.ai.st-Closed{color:#86EFAC}
 .icon-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line2);background:transparent;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .pfoot{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
 .pfoot .btn{flex:1}
@@ -374,11 +378,10 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
           <div id="momBox" class="mom-box"></div>
           <div class="muted small" id="notesBy">Semua peserta bisa mengedit · tersinkron otomatis</div>
           <div><div class="sec-t"><label for="nAgenda">Agenda</label></div><textarea id="nAgenda" class="ta" rows="3" placeholder="1. …"></textarea></div>
-          <div><div class="sec-t"><label for="nCatatan">Catatan diskusi</label></div><textarea id="nCatatan" class="ta" rows="6" placeholder="Poin-poin pembahasan dan keputusan…"></textarea></div>
           <div>
-            <div class="sec-t">Action item</div>
+            <div class="sec-t">Hasil Pembahasan</div>
             <div id="actList" style="display:flex;flex-direction:column;gap:8px"></div>
-            <button class="btn ghost block" type="button" id="bAddAct" style="margin-top:8px;border-style:dashed;color:var(--muted)">+ Tambah action item</button>
+            <button class="btn ghost block" type="button" id="bAddAct" style="margin-top:8px;border-style:dashed;color:var(--muted)">+ Tambah topik bahasan</button>
           </div>
         </div>
         <div class="pfoot">
@@ -581,7 +584,7 @@ function mockApi(action, d) {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
         db.mom = db.mom || {}; db.sigs = db.sigs || []; const k = normRoom(h.room);
         let st = db.mom[k] || { status: 'Draft', version: 0, hash: '' };
-        if (action === 'finalizeMom') { if (st.status === 'Final') return fail('MoM sudah final.'); st = { status: 'Final', version: st.version + 1, hash: rid() + rid() + rid(), finalBy: h.name, finalAt: now, agenda: d.agenda, catatan: d.catatan, actions: (d.actions || []).filter(a => a.task) }; }
+        if (action === 'finalizeMom') { if (st.status === 'Final') return fail('MoM sudah final.'); st = { status: 'Final', version: st.version + 1, hash: rid() + rid() + rid(), finalBy: h.name, finalAt: now, agenda: d.agenda, items: cleanItemsArr(d.items).filter(a => a.topic.trim()) }; }
         if (action === 'reviseMom') st.status = 'Draft';
         if (action === 'signMom') {
           if (st.status !== 'Final' || st.hash !== d.hash) return fail('Versi MoM sudah berubah.');
@@ -670,7 +673,7 @@ const S = {
   attendId: '', joinedAt: '', startedAt: '', max: 15,
   me: { mic: true, cam: false, share: false, slides: false, hand: false },
   peers: new Map(), chats: [], unread: 0, tab: 'chat',
-  notes: { agenda: '', catatan: '', actions: [], by: '', ts: 0 },
+  notes: { agenda: '', items: [], by: '', ts: 0 },
   slides: null, view: 'gallery', lastPresenter: null, timers: [], gotHistory: false,
   pendingJoin: null, photo: '', badgePhoto: ''
 };
@@ -1575,44 +1578,50 @@ function notesChanged() {
 function renderNotesBy() {
   $('#notesBy').textContent = S.notes.ts ? 'Terakhir diubah oleh ' + (S.notes.by === S.name ? 'Anda' : S.notes.by) + ' · ' + fmtTime(new Date(S.notes.ts).toISOString()) + ' · tersinkron ke semua peserta' : 'Semua peserta bisa mengedit · tersinkron otomatis';
 }
+const ITEM_STATUS = ['Open', 'On Progress', 'Closed'];
+const cleanItemsArr = arr => (Array.isArray(arr) ? arr : []).slice(0, 100).map(x => ({
+  topic: String(x.topic || ''), pic: String(x.pic || ''), status: ITEM_STATUS.includes(x.status) ? x.status : 'Open', remarks: String(x.remarks || '') }));
 function applyNotes(n) {
-  S.notes = { agenda: String(n.agenda || ''), catatan: String(n.catatan || ''), actions: Array.isArray(n.actions) ? n.actions.slice(0, 100) : [], by: String(n.by || ''), ts: Number(n.ts) || 0 };
+  S.notes = { agenda: String(n.agenda || ''), items: cleanItemsArr(n.items), by: String(n.by || ''), ts: Number(n.ts) || 0 };
   if (document.activeElement !== $('#nAgenda')) $('#nAgenda').value = S.notes.agenda;
-  if (document.activeElement !== $('#nCatatan')) $('#nCatatan').value = S.notes.catatan;
   if (!$('#actList').contains(document.activeElement)) renderActions();
   renderNotesBy();
 }
 function renderActions() {
-  const a = S.notes.actions;
+  const a = S.notes.items;
   $('#actList').innerHTML = a.length ? a.map((x, i) => `<div class="act">
-      <div class="r"><input type="checkbox" data-i="${i}" data-f="done" ${x.done ? 'checked' : ''} aria-label="Tandai selesai">
-        <input class="ai" data-i="${i}" data-f="task" value="${esc(x.task)}" placeholder="Tugas…" aria-label="Tugas">
-        <button class="icon-btn" type="button" data-del="${i}" aria-label="Hapus action item">${IC.trash}</button></div>
-      <div class="r"><input class="ai" data-i="${i}" data-f="pic" value="${esc(x.pic)}" placeholder="PIC" aria-label="PIC">
-        <input class="ai" type="date" data-i="${i}" data-f="due" value="${esc(x.due)}" aria-label="Target"></div>
-    </div>`).join('') : '<div class="muted small">Belum ada action item.</div>';
+      <div class="r"><span class="no">${i + 1}</span>
+        <textarea class="ai" rows="1" data-i="${i}" data-f="topic" placeholder="Topik bahasan…" aria-label="Topik bahasan ${i + 1}">${esc(x.topic)}</textarea>
+        <button class="icon-btn" type="button" data-del="${i}" aria-label="Hapus topik ${i + 1}">${IC.trash}</button></div>
+      <div class="r"><input class="ai" data-i="${i}" data-f="pic" value="${esc(x.pic)}" placeholder="PIC" aria-label="PIC topik ${i + 1}">
+        <select class="ai st-${x.status.split(' ')[0]}" data-i="${i}" data-f="status" aria-label="Status topik ${i + 1}">${ITEM_STATUS.map(o => `<option${o === x.status ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="r"><textarea class="ai" rows="1" data-i="${i}" data-f="remarks" placeholder="Remarks (keterangan, tanggal target, dll.)" aria-label="Remarks topik ${i + 1}">${esc(x.remarks)}</textarea></div>
+    </div>`).join('') : '<div class="muted small">Belum ada topik bahasan.</div>';
 }
 $('#nAgenda').oninput = e => { S.notes.agenda = e.target.value; notesChanged(); };
-$('#nCatatan').oninput = e => { S.notes.catatan = e.target.value; notesChanged(); };
-$('#actList').addEventListener('input', e => {
+const onItemEdit = e => {
   if (momFinal()) return;
-  const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null || !f) return;
-  S.notes.actions[i][f] = f === 'done' ? e.target.checked : e.target.value; notesChanged();
-});
+  const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null || !f || !S.notes.items[i]) return;
+  S.notes.items[i][f] = e.target.value;
+  if (f === 'status') e.target.className = 'ai st-' + e.target.value.split(' ')[0];
+  notesChanged();
+};
+$('#actList').addEventListener('input', onItemEdit);
+$('#actList').addEventListener('change', onItemEdit);
 $('#actList').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b || momFinal()) return;
-  S.notes.actions.splice(Number(b.dataset.del), 1); renderActions(); notesChanged();
+  S.notes.items.splice(Number(b.dataset.del), 1); renderActions(); notesChanged();
 });
 $('#bAddAct').onclick = () => {
   if (momFinal()) return;
-  S.notes.actions.push({ task: '', pic: '', due: '', done: false }); renderActions(); notesChanged();
-  const ins = $$('#actList .ai[data-f="task"]'); if (ins.length) ins[ins.length - 1].focus();
+  S.notes.items.push({ topic: '', pic: '', status: 'Open', remarks: '' }); renderActions(); notesChanged();
+  const ins = $$('#actList textarea[data-f="topic"]'); if (ins.length) ins[ins.length - 1].focus();
 };
 async function saveNotes(quiet) {
   if (momFinal()) { if (!quiet) toast('MoM sudah final dan tersimpan.'); return true; }
   const b = $('#bSaveNotes'); if (!quiet) busy(b, true, 'Menyimpan…');
   try {
-    await api('saveNotes', { room: S.room, attendId: S.attendId, savedBy: S.name, agenda: S.notes.agenda, catatan: S.notes.catatan, actions: S.notes.actions });
+    await api('saveNotes', { room: S.room, attendId: S.attendId, savedBy: S.name, agenda: S.notes.agenda, items: S.notes.items });
     if (!quiet) toast(DEMO ? 'Tersimpan (mode uji, belum ke Google Sheet).' : 'Notulen tersimpan ke Google Sheet.');
     return true;
   } catch (e) { if (!quiet) toast('Gagal menyimpan: ' + e.message, 5000); return false; }
@@ -1663,8 +1672,8 @@ function applyMom(mom, fromName) {
   const wasFinal = momFinal(), prevSigs = (S.mom && S.mom.signatures || []).length;
   S.mom = mom;
   if (mom.status === 'Final') {
-    S.notes = { agenda: mom.agenda || '', catatan: mom.catatan || '', actions: (mom.actions || []).map(x => ({ ...x })), by: mom.finalBy, ts: Date.parse(mom.finalAt) || Date.now() };
-    $('#nAgenda').value = S.notes.agenda; $('#nCatatan').value = S.notes.catatan; renderActions();
+    S.notes = { agenda: mom.agenda || '', items: cleanItemsArr(mom.items), by: mom.finalBy, ts: Date.parse(mom.finalAt) || Date.now() };
+    $('#nAgenda').value = S.notes.agenda; renderActions();
     if (!wasFinal && fromName) toast(fromName + ' memfinalisasi MoM. Silakan tanda tangani di tab Notulen.', 5000);
     if (wasFinal && fromName && (mom.signatures || []).length > prevSigs) {
       const last = mom.signatures[mom.signatures.length - 1]; if (last) toast(last.name + ' menandatangani MoM');
@@ -1677,8 +1686,8 @@ function renderMom() {
   const m = S.mom, final = m.status === 'Final', host = isHostMe();
   const locked = final;
   $('#pNotes').classList.toggle('locked', locked);
-  $('#nAgenda').readOnly = locked; $('#nCatatan').readOnly = locked;
-  $$('#actList input, #actList button').forEach(x => x.disabled = locked);
+  $('#nAgenda').readOnly = locked;
+  $$('#actList input, #actList textarea, #actList select, #actList button').forEach(x => x.disabled = locked);
   $('#bAddAct').disabled = locked; $('#bSaveNotes').disabled = locked;
   box.classList.toggle('final', final);
   if (!final) {
@@ -1705,16 +1714,16 @@ function renderMom() {
   if (host) $('#bRevise').onclick = reviseMom;
 }
 async function finalizeMom() {
-  const acts = S.notes.actions.filter(a => (a.task || '').trim());
+  const acts = S.notes.items.filter(a => (a.topic || '').trim());
   modal(`<h3>Finalisasi MoM?</h3>
     <div class="muted" style="line-height:1.6">Isi notulen akan dikunci dan setiap peserta diminta menekan <b>Tanda tangani MoM</b>. Tanda tangan digital berupa QR akan tercetak di PDF MoM.</div>
-    <div class="meet-card"><b>${esc(S.title)}</b><span class="muted small">${(S.notes.agenda || '').split('\n').filter(Boolean).length} baris agenda · ${acts.length} action item</span></div>
+    <div class="meet-card"><b>${esc(S.title)}</b><span class="muted small">${(S.notes.agenda || '').split('\n').filter(Boolean).length} baris agenda · ${acts.length} topik bahasan</span></div>
     <div class="row2"><button class="btn ghost" type="button" id="mCancel">Batal</button><button class="btn primary" type="button" id="mGo">Finalisasi</button></div>`);
   $('#mCancel').onclick = closeModal;
   $('#mGo').onclick = async () => {
     $('#mGo').disabled = true; $('#mGo').textContent = 'Memproses…';
     try {
-      const r = await api('finalizeMom', { attendId: S.attendId, agenda: S.notes.agenda, catatan: S.notes.catatan, actions: S.notes.actions });
+      const r = await api('finalizeMom', { attendId: S.attendId, agenda: S.notes.agenda, items: S.notes.items });
       closeModal(); applyMom(r.mom); broadcast({ t: 'mom', mom: r.mom }); toast('MoM difinalisasi. Peserta diminta menandatangani.');
     } catch (e) { closeModal(); toast('Gagal finalisasi: ' + e.message, 5000); }
   };
@@ -1768,68 +1777,105 @@ async function exportMom() {
     try { const r = await api('getMom', { attendId: S.attendId }); applyMom(r.mom); } catch (_) {}
     try { attRows = (await api('attendance', { attendId: S.attendId })).rows || []; } catch (_) {}
     const mom = S.mom || { status: 'Draft', signatures: [] }, final = mom.status === 'Final';
-    const n = final ? { agenda: mom.agenda, catatan: mom.catatan, actions: mom.actions } : S.notes;
+    const n = final ? { agenda: mom.agenda, items: cleanItemsArr(mom.items) } : S.notes;
+    const items = (n.items || []).filter(x => (x.topic || '').trim());
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-    const W = 210, M = 16, CW = W - 2 * M, OR = [233, 82, 37];
+    const W = 210, M = 16, CW = W - 2 * M;
+    const DARK = [47, 49, 54], OR = [233, 82, 37], GREY = [107, 107, 107], ZEBRA = [244, 244, 245], LINE = [201, 201, 201];
     let y = 14;
-    // header
-    const lp = doc.getImageProperties(LOGO_PRINT), lh = 18, lw = lh * lp.width / lp.height;
+    // ---------- header
+    const lp = doc.getImageProperties(LOGO_PRINT), lh = 17, lw = lh * lp.width / lp.height;
     doc.addImage(LOGO_PRINT, 'PNG', M, y, lw, lh);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(20);
-    doc.text('Minutes of Meeting', M + lw + 6, y + 8);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(70);
-    doc.text(doc.splitTextToSize(S.title, CW - lw - 6)[0], M + lw + 6, y + 14);
-    y += lh + 4; doc.setDrawColor(...OR); doc.setLineWidth(0.9); doc.line(M, y, W - M, y); y += 6;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(25);
+    doc.text('MINUTES OF MEETING', M + lw + 6, y + 7.5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(...GREY);
+    doc.text(doc.splitTextToSize(S.title, CW - lw - 56)[0], M + lw + 6, y + 13.5);
+    doc.setFontSize(8); doc.setTextColor(...GREY);
+    doc.text('No. Dok: ', W - M - doc.getTextWidth('MOM-' + S.room) - 0.5, y + 6, { align: 'right' });
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(30); doc.text('MOM-' + S.room, W - M, y + 6, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...GREY);
+    const ver = final ? mom.version + ' (Final)' : 'Draft';
+    doc.text('Versi: ', W - M - doc.getTextWidth(ver) - 0.5, y + 10.5, { align: 'right' });
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(30); doc.text(ver, W - M, y + 10.5, { align: 'right' });
+    y += lh + 3; doc.setDrawColor(...OR); doc.setLineWidth(0.8); doc.line(M, y, W - M, y); y += 6;
     if (!final) {
-      doc.setFillColor(255, 237, 213); doc.rect(M, y - 4, CW, 8, 'F'); doc.setTextColor(154, 52, 18); doc.setFontSize(9.5); doc.setFont('helvetica', 'bold');
-      doc.text('DRAFT — MoM belum difinalisasi, belum ada tanda tangan yang berlaku.', M + 3, y + 1.2); y += 9;
+      doc.setFillColor(255, 237, 213); doc.rect(M, y - 4, CW, 7.5, 'F'); doc.setTextColor(154, 52, 18); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
+      doc.text('DRAFT — MoM belum difinalisasi, tanda tangan belum berlaku.', M + 3, y + 1); y += 8;
     }
-    // meta
-    doc.setFontSize(10); doc.setTextColor(30);
-    const meta = [['Tanggal', fmtDate(S.startedAt)], ['Kode room', S.room], ['Host', nameOf(hostId())], ['Status', final ? 'Final · versi ' + mom.version + ' · difinalisasi ' + mom.finalBy + ', ' + new Date(mom.finalAt).toLocaleString('id-ID') : 'Draft']];
-    meta.forEach(([k, v]) => { doc.setFont('helvetica', 'normal'); doc.setTextColor(110); doc.text(k, M, y); doc.setTextColor(30); doc.text(': ' + v, M + 26, y); y += 5.5; });
-    y += 2;
-    const sec = t => { if (y > 270) { doc.addPage(); y = 18; } doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(184, 60, 22); doc.text(t, M, y); y += 2; doc.setTextColor(30); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); };
-    const para = t => { const lines = doc.splitTextToSize(t || '-', CW); lines.forEach(l => { if (y > 280) { doc.addPage(); y = 18; } y += 5; doc.text(l, M, y); }); y += 9; };
-    // peserta
+    // ---------- info meeting (2 kolom)
+    const start = new Date(S.startedAt);
+    const outs = attRows.map(x => x.out).filter(Boolean).map(x => new Date(x).getTime());
+    const allOut = attRows.length && attRows.every(x => x.out);
+    const end = allOut ? new Date(Math.max(...outs)) : new Date();
+    const mins = Math.max(1, Math.round((end - start) / 60000));
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Makassar' ? ' WITA' : '';
+    const hhmm = d => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const infoL = [['Subjek', S.title], ['Hari / Tanggal', fmtDate(S.startedAt)], ['Waktu', hhmm(start) + ' – ' + hhmm(end) + tz + ' (' + mins + ' menit)'], ['Media', 'BIMA Meet (online)']];
+    const infoR = [['Kode Room', S.room], ['Host', nameOf(hostId())], ['Notulis', final ? mom.finalBy : (S.notes.by || '-')], ['Status', final ? 'Final · versi ' + mom.version : 'Draft']];
+    doc.setFontSize(9.5);
+    const colR = M + CW * 0.6;
+    let yl = y, yr = y;
+    infoL.forEach(([k, v]) => {
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...GREY); doc.text(k, M, yl);
+      const lines = doc.splitTextToSize(': ' + v, CW * 0.6 - 32); doc.setTextColor(30);
+      if (k === 'Subjek') doc.setFont('helvetica', 'bold');
+      doc.text(lines, M + 27, yl); yl += 5 * lines.length;
+    });
+    infoR.forEach(([k, v]) => {
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...GREY); doc.text(k, colR, yr);
+      doc.setTextColor(30); doc.text(doc.splitTextToSize(': ' + v, CW * 0.4 - 22)[0], colR + 20, yr); yr += 5;
+    });
+    y = Math.max(yl, yr) + 2;
+    const sec = t => { if (y > 268) { doc.addPage(); y = 18; } doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...OR); doc.text(t, M, y); y += 2.5; doc.setTextColor(30); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); };
+    const tbl = { theme: 'grid', margin: { left: M, right: M },
+      headStyles: { fillColor: DARK, textColor: 255, fontStyle: 'bold', fontSize: 9, lineColor: DARK },
+      styles: { fontSize: 9, cellPadding: 2, lineColor: LINE, lineWidth: 0.2, textColor: 30, valign: 'middle' },
+      alternateRowStyles: { fillColor: ZEBRA },
+      didDrawCell: d => { if (d.section === 'head' && d.row.index === 0 && d.column.index === 0) { doc.setDrawColor(...OR); doc.setLineWidth(0.8); doc.line(M, d.cell.y + d.cell.height, W - M, d.cell.y + d.cell.height); } } };
+    // ---------- peserta
     sec('Peserta');
     const ppl = []; attRows.forEach(x => { if (!ppl.some(p => p.name === x.name)) ppl.push(x); });
-    doc.autoTable({ startY: y + 2, margin: { left: M, right: M }, head: [['No', 'Nama', 'Jabatan', 'Masuk', 'Keluar']], theme: 'grid',
-      headStyles: { fillColor: OR, textColor: 255, fontSize: 9 }, styles: { fontSize: 9, cellPadding: 1.8 },
+    doc.autoTable({ ...tbl, startY: y + 1, head: [['No', 'Nama', 'Jabatan', 'Masuk', 'Keluar']],
       body: ppl.length ? ppl.map((x, i) => [i + 1, x.name, x.jabatan || '-', fmtTime(x.in), x.out ? fmtTime(x.out) : '-']) : [['-', '-', '-', '-', '-']],
-      columnStyles: { 0: { cellWidth: 10 }, 3: { cellWidth: 18 }, 4: { cellWidth: 18 } } });
+      columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 58 }, 3: { cellWidth: 18, halign: 'center' }, 4: { cellWidth: 18, halign: 'center' } } });
     y = doc.lastAutoTable.finalY + 8;
-    sec('Agenda'); para(n.agenda);
-    sec('Catatan Diskusi'); para(n.catatan);
-    sec('Action Item');
-    const acts = (n.actions || []).filter(a => a.task);
-    doc.autoTable({ startY: y + 2, margin: { left: M, right: M }, head: [['No', 'Tugas', 'PIC', 'Target', 'Status']], theme: 'grid',
-      headStyles: { fillColor: OR, textColor: 255, fontSize: 9 }, styles: { fontSize: 9, cellPadding: 1.8 },
-      body: acts.length ? acts.map((a, i) => [i + 1, a.task, a.pic || '-', a.due || '-', a.done ? 'Selesai' : 'Terbuka']) : [['-', '-', '-', '-', '-']],
-      columnStyles: { 0: { cellWidth: 10 }, 2: { cellWidth: 32 }, 3: { cellWidth: 24 }, 4: { cellWidth: 20 } } });
-    y = doc.lastAutoTable.finalY + 10;
-    // tanda tangan
+    // ---------- agenda
+    sec('Agenda');
+    const ag = doc.splitTextToSize((n.agenda || '-').trim() || '-', CW);
+    ag.forEach(l => { if (y > 280) { doc.addPage(); y = 18; } y += 4.6; doc.text(l, M, y); }); y += 8;
+    // ---------- hasil pembahasan
+    sec('Hasil Pembahasan');
+    const ST = { 'Open': { f: [253, 231, 225], t: [184, 60, 22] }, 'On Progress': { f: [255, 244, 214], t: [138, 90, 0] }, 'Closed': { f: [225, 245, 232], t: [30, 122, 62] } };
+    doc.autoTable({ ...tbl, startY: y + 1, head: [['No.', 'Topik Bahasan', 'PIC', 'Status', 'Remarks']],
+      body: items.length ? items.map((x, i) => [i + 1, x.topic, x.pic || '-', x.status, x.remarks || '-']) : [['-', 'Belum ada topik bahasan', '-', '-', '-']],
+      columnStyles: { 0: { cellWidth: 11, halign: 'center' }, 1: { cellWidth: 56 }, 2: { cellWidth: 28 }, 3: { cellWidth: 24, halign: 'center', fontStyle: 'bold' } },
+      didParseCell: d => { if (d.section === 'body' && d.column.index === 3 && ST[d.cell.raw]) { d.cell.styles.fillColor = ST[d.cell.raw].f; d.cell.styles.textColor = ST[d.cell.raw].t; } } });
+    y = doc.lastAutoTable.finalY + 4;
+    doc.setFontSize(7.8); doc.setTextColor(...GREY);
+    doc.text('Status: Open = belum dikerjakan · On Progress = sedang berjalan · Closed = selesai', M, y + 2); y += 10;
+    // ---------- tanda tangan
     const sigs = final ? (mom.signatures || []) : [];
-    if (y > 230) { doc.addPage(); y = 18; }
-    sec('Tanda Tangan Digital'); y += 3;
-    if (!sigs.length) { doc.setTextColor(120); doc.text(final ? 'Belum ada peserta yang menandatangani.' : 'Tanda tangan tersedia setelah MoM difinalisasi.', M, y + 3); y += 10; }
-    const cols = 3, gap = 5, cw = (CW - gap * (cols - 1)) / cols, ch = 64;
+    const cols = 3, gap = 5, cw = (CW - gap * (cols - 1)) / cols, ch = 62;
+    if (y + 12 + Math.min(ch, sigs.length ? ch : 10) > 282) { doc.addPage(); y = 18; }
+    sec('Tanda Tangan Digital'); y += 2;
+    if (!sigs.length) { doc.setTextColor(...GREY); doc.text(final ? 'Belum ada peserta yang menandatangani.' : 'Tanda tangan tersedia setelah MoM difinalisasi.', M, y + 3); y += 10; }
     sigs.forEach((sg, i) => {
       const c = i % cols; if (c === 0 && i) y += ch + gap;
-      if (c === 0 && y + ch > 285) { doc.addPage(); y = 18; }
+      if (c === 0 && y + ch > 284) { doc.addPage(); y = 18; }
       const x = M + c * (cw + gap);
-      doc.setDrawColor(210); doc.setLineWidth(0.3); doc.roundedRect(x, y, cw, ch, 2, 2);
-      const qs = 32; doc.addImage(qrDataUrl(verifyLink(sg.code)), 'PNG', x + (cw - qs) / 2, y + 3, qs, qs);
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.roundedRect(x, y, cw, ch, 2, 2);
+      const qs = 30; doc.addImage(qrDataUrl(verifyLink(sg.code)), 'PNG', x + (cw - qs) / 2, y + 3, qs, qs);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(20);
-      doc.text(doc.splitTextToSize(sg.name, cw - 4)[0], x + cw / 2, y + 40, { align: 'center' });
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
-      doc.text(doc.splitTextToSize(sg.jabatan || '-', cw - 4)[0], x + cw / 2, y + 45, { align: 'center' });
-      doc.text(new Date(sg.signedAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), x + cw / 2, y + 50, { align: 'center' });
-      doc.setTextColor(...OR); doc.text(sg.code, x + cw / 2, y + 55, { align: 'center' });
-      doc.setTextColor(140); doc.setFontSize(6.5); doc.text('Ditandatangani digital', x + cw / 2, y + 60, { align: 'center' });
+      doc.text(doc.splitTextToSize(sg.name, cw - 4)[0], x + cw / 2, y + 38, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...GREY);
+      doc.text(doc.splitTextToSize(sg.jabatan || '-', cw - 4)[0], x + cw / 2, y + 43, { align: 'center' });
+      doc.text(new Date(sg.signedAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), x + cw / 2, y + 48, { align: 'center' });
+      doc.setTextColor(...OR); doc.text(sg.code, x + cw / 2, y + 53, { align: 'center' });
+      doc.setTextColor(150); doc.setFontSize(6.5); doc.text('Ditandatangani digital', x + cw / 2, y + 58, { align: 'center' });
     });
-    // footer
+    if (sigs.length) { y += ch + 5; doc.setFontSize(7.8); doc.setTextColor(...GREY); if (y < 284) doc.text('Scan QR untuk memastikan tanda tangan sah dan MoM tidak diubah setelah ditandatangani.', M, y); }
+    // ---------- footer
     const pages = doc.getNumberOfPages();
     for (let i = 1; i <= pages; i++) {
       doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(140);
