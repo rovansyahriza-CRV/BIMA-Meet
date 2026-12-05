@@ -89,6 +89,8 @@ a.btn{color:var(--text)}
 .picked{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--orsoft);border:1px solid var(--or)}
 .picked .grow div:first-child{font-weight:600;color:var(--ortext)}
 .hint{font-size:12px;color:var(--muted);line-height:1.5}
+input[type=date],input[type=time]{color-scheme:dark;cursor:pointer}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.85}
 .sched-info{padding:10px 12px;border-radius:10px;background:var(--orsoft);color:var(--ortext);font-size:13px;line-height:1.5}
 .mlist{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow-y:auto}
 .mitem{padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
@@ -283,6 +285,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
             <div class="field"><label for="cDate">Tanggal</label><input id="cDate" class="input" type="date"></div>
             <div class="field"><label for="cTime">Jam mulai</label><input id="cTime" class="input" type="time" step="300"></div>
           </div>
+          <div class="hint" id="cWhen" style="margin-top:-4px"></div>
           <div class="field"><label for="cDur">Durasi</label>
             <select id="cDur" class="input"><option value="30">30 menit</option><option value="60" selected>1 jam</option><option value="90">1,5 jam</option><option value="120">2 jam</option><option value="180">3 jam</option><option value="240">4 jam</option></select></div>
           <div class="field"><label for="cAgenda">Agenda (opsional)</label><textarea id="cAgenda" class="input" rows="3" maxlength="2000" placeholder="1. …&#10;2. …" style="resize:vertical;font-size:14px"></textarea></div>
@@ -836,8 +839,21 @@ function setCreateMode(m) {
     const p = n => String(n).padStart(2, '0');
     $('#cDate').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); $('#cTime').value = '09:00';
   }
+  if (m === 'sched') renderWhen();
   if (m === 'sched') { const t = new Date(); const p = n => String(n).padStart(2, '0'); $('#cDate').min = t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()); }
 }
+function renderWhen() {
+  const d = $('#cDate').value, t = $('#cTime').value;
+  $('#cWhen').textContent = d ? new Date(d + 'T' + (t || '00:00')).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', ...(t ? { hour: '2-digit', minute: '2-digit' } : {}) }) + (t ? ' ' + (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Makassar' ? 'WITA' : '') : '') : '';
+}
+$('#cDate').addEventListener('input', renderWhen); $('#cTime').addEventListener('input', renderWhen);
+// Klik di mana saja pada kolom tanggal/jam langsung membuka kalender / pemilih jam
+document.addEventListener('click', e => {
+  const el = e.target;
+  if (el.matches && el.matches('input[type=date], input[type=time]') && !el.readOnly && !el.disabled && el.showPicker) {
+    try { el.showPicker(); } catch (_) {}
+  }
+});
 $('#mNow').onclick = () => setCreateMode('now');
 $('#mSched').onclick = () => setCreateMode('sched');
 
