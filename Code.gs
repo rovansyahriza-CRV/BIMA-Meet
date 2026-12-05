@@ -114,7 +114,7 @@ function createMeeting_(r) {
   const title = clean_(r.title, 100);
   if (!title) throw new Error('Judul meeting wajib diisi');
   const user = login_(r.karyawanId, r.pin);
-  if (!user.can_host) throw new Error('Hanya karyawan dengan hak Author/PIC yang bisa membuat meeting.');
+  if (!user.can_host) throw new Error('Hanya karyawan dengan kode PIC MEET atau ALL yang bisa membuat meeting.');
 
   const sh = sheet_(SH.MEETING);
   const used = {};

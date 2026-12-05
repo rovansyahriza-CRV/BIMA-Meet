@@ -81,7 +81,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 
 ## Cara pakai
 
-**Host** (hanya karyawan yang punya Author/PIC di Fusion4)
+**Host** (hanya karyawan dengan kode PIC `MEET` atau `ALL` di paswordTbl)
 1. Buka aplikasi → tab **Buat Meeting Baru** → isi judul → cari dan pilih nama Anda → masukkan PIN Fusion4.
 2. Kode room dan link undangan muncul. Bagikan link atau kode room ke peserta.
 3. Untuk mengakhiri meeting: **Keluar → Akhiri meeting untuk semua**. Notulen otomatis tersimpan dan jam keluar semua peserta tercatat.
@@ -126,6 +126,7 @@ PIN tidak pernah disimpan di Google Sheet. Pencocokan PIN dilakukan oleh fungsi 
 | RPC | Fungsi |
 |---|---|
 | `meet_search_karyawan(p_query)` | Cari nama karyawan aktif (maks. 8 hasil) beserta tanda boleh membuat meeting. Dipanggil langsung dari browser. |
+| `meet_can_host(p_pic)` | `true` kalau kolom PIC berisi token `MEET` atau `ALL` (dipisah koma/titik koma, huruf besar/kecil sama saja). |
 | `meet_login(p_id, p_pin)` | Verifikasi PIN, kembalikan nama, jabatan, dan hak host. Dipanggil dari Apps Script. |
 
-Kedua fungsi ini fungsi baru khusus BIMA Meet. Fungsi portal Fusion4 yang sudah ada tidak diubah.
+Ketiga fungsi ini fungsi baru khusus BIMA Meet. Fungsi portal Fusion4 yang sudah ada tidak diubah.

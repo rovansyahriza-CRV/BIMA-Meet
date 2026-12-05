@@ -249,7 +249,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
         <div class="field"><label for="cTitle">Judul meeting</label><input id="cTitle" class="input" maxlength="100" placeholder="Contoh: Rapat Koordinasi Mingguan" required></div>
         <div class="field picker" id="cPicker"><label for="cEmp">Nama Anda (host)</label></div>
         <div class="field"><label for="cPin">PIN Fusion4</label><input id="cPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
-        <div class="hint">Hanya karyawan dengan hak Author/PIC di Fusion4 SmartGate yang bisa membuat meeting.</div>
+        <div class="hint">Hanya karyawan dengan kode PIC <b>MEET</b> atau <b>ALL</b> di Fusion4 SmartGate yang bisa membuat meeting.</div>
         <button class="btn primary block" type="submit" id="bCreate">Buat &amp; Masuk</button>
       </form>
 
@@ -467,7 +467,7 @@ function mockApi(action, d) {
     switch (action) {
       case 'createMeeting': {
         const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah (mode uji: PIN 123456)');
-        if (!u.canHost) return fail('Hanya karyawan dengan hak Author/PIC yang bisa membuat meeting.');
+        if (!u.canHost) return fail('Hanya karyawan dengan kode PIC MEET atau ALL yang bisa membuat meeting.');
         const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];
         const room = 'BMA-' + s.slice(0, 3) + '-' + s.slice(3);
         db.meetings[normRoom(room)] = { room, title: d.title, host: u.nama, status: 'Aktif', created: now, max: 15 }; save();
@@ -604,7 +604,7 @@ function makePicker(box, inputId, hostOnly) {
   const inp = box.querySelector('input'), list = box.querySelector('.pick-list'), picked = box.querySelector('.picked');
   const close = () => { list.classList.add('hidden'); inp.setAttribute('aria-expanded', 'false'); };
   const draw = () => {
-    if (!st.items.length) { list.innerHTML = `<div class="empty">${inp.value.trim().length < 2 ? 'Ketik minimal 2 huruf' : (hostOnly ? 'Tidak ditemukan karyawan dengan hak Author/PIC' : 'Nama tidak ditemukan')}</div>`; }
+    if (!st.items.length) { list.innerHTML = `<div class="empty">${inp.value.trim().length < 2 ? 'Ketik minimal 2 huruf' : (hostOnly ? 'Tidak ditemukan karyawan dengan PIC MEET/ALL' : 'Nama tidak ditemukan')}</div>`; }
     else list.innerHTML = st.items.map((x, i) => `<button type="button" role="option" data-i="${i}" class="${i === st.act ? 'act' : ''}"><span>${esc(x.nama)}</span><span class="k">${esc(x.kualifikasi || '—')}</span></button>`).join('');
     list.classList.remove('hidden'); inp.setAttribute('aria-expanded', 'true');
   };
