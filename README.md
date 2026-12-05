@@ -82,8 +82,18 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 ## Cara pakai
 
 **Host** (hanya karyawan dengan kode PIC `MEET` atau `ALL` di paswordTbl)
-1. Buka aplikasi → tab **Buat Meeting Baru** → isi judul → cari dan pilih nama Anda → masukkan PIN Fusion4.
-2. Kode room dan link undangan muncul. Bagikan link atau kode room ke peserta.
+1. Buka aplikasi → tab **Buat Meeting Baru** → isi judul.
+2. Pilih **Mulai sekarang**, atau **Jadwalkan** lalu isi tanggal, jam, durasi, dan agenda (opsional).
+3. Cari dan pilih nama Anda → masukkan PIN Fusion4 → **Buat & Masuk** / **Jadwalkan Meeting**.
+4. Kode room dan link undangan muncul. Untuk meeting terjadwal, tersedia tombol **Google Calendar** dan **Unduh .ics** supaya jadwal masuk ke kalender beserta pengingat 15 menit sebelumnya.
+5. **Lihat jadwal meeting saya** (isi nama dan PIN dulu) menampilkan meeting terjadwal dan yang sedang berlangsung milik Anda, dengan tombol **Masuk**, **Salin undangan**, dan **Batalkan**.
+
+**Aturan meeting terjadwal**
+- Peserta bisa masuk mulai **15 menit sebelum jadwal**. Kalau lebih awal, mereka akan diberi tahu jam bukanya.
+- Pembuat meeting dan karyawan dengan PIC `MEET`/`ALL` bisa membuka room lebih awal.
+- Begitu orang pertama masuk, status berubah dari **Terjadwal** menjadi **Aktif**, dan timer meeting dihitung dari saat itu.
+- Agenda yang diisi saat menjadwalkan otomatis muncul di tab Notulen.
+- Meeting yang dibatalkan tidak bisa dimasuki lagi.
 3. Untuk mengakhiri meeting: **Keluar → Akhiri meeting untuk semua**. Notulen otomatis tersimpan dan jam keluar semua peserta tercatat.
 
 **Peserta** (semua karyawan aktif di paswordTbl)
@@ -114,7 +124,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 
 | Sheet | Kolom |
 |---|---|
-| Meeting | Kode Room, Judul, Host, ID Host, Maks Peserta, Status, Dibuat, Selesai |
+| Meeting | Kode Room, Judul, Host, ID Host, Jadwal Mulai, Durasi (menit), Agenda, Maks Peserta, Status (Terjadwal/Aktif/Selesai/Dibatalkan), Dibuat, Dimulai, Selesai |
 | Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif |
 | Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada |
 | ActionItem | Kode Room, No, Tugas, PIC, Target, Status, Disimpan Pada |

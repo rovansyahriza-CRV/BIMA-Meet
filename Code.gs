@@ -18,6 +18,8 @@
 const CFG = {
   MAX_PESERTA: 15,      // batas peserta per room
   STALE_MENIT: 3,       // peserta dianggap keluar jika tidak ada ping selama ini
+  BUKA_SEBELUM_MENIT: 15, // peserta boleh masuk sekian menit sebelum jadwal
+  MAKS_HARI_JADWAL: 90,   // jadwal paling jauh ke depan
   // Supabase Fusion4 SmartGate (publishable key memang aman untuk sisi klien)
   SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
   SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz'
@@ -26,19 +28,21 @@ const CFG = {
 const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem' };
 
 const HEAD = {
-  Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Maks Peserta', 'Status', 'Dibuat', 'Selesai'],
+  Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
   Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada'],
   ActionItem: ['Kode Room', 'No', 'Tugas', 'PIC', 'Target', 'Status', 'Disimpan Pada']
 };
 
 // Kolom (0-based) yang sering dipakai
-const M = { CODE: 0, TITLE: 1, HOST: 2, HOSTID: 3, MAX: 4, STATUS: 5, CREATED: 6, ENDED: 7 };
+const M = { CODE: 0, TITLE: 1, HOST: 2, HOSTID: 3, SCHED: 4, DUR: 5, AGENDA: 6, MAX: 7, STATUS: 8, CREATED: 9, STARTED: 10, ENDED: 11 };
+const JOINABLE = { 'Terjadwal': true, 'Aktif': true };
 const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8 };
 
 /* ============ SETUP ============ */
 
 function setup() {
+  migrateMeetingSheet_();
   Object.keys(HEAD).forEach(function (name) {
     const sh = sheet_(name);
     // pastikan baris judul sesuai versi terbaru
@@ -48,6 +52,20 @@ function setup() {
   // uji koneksi ke Supabase (sekaligus memicu izin layanan eksternal)
   UrlFetchApp.fetch(CFG.SUPABASE_URL + '/rest/v1/', { headers: { apikey: CFG.SUPABASE_KEY }, muteHttpExceptions: true });
   SpreadsheetApp.getActive().toast('Sheet BIMA Meet siap dipakai', 'BIMA Meet', 5);
+}
+
+// Ubah sheet Meeting versi lama (8 kolom) ke format terjadwal (12 kolom)
+function migrateMeetingSheet_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SH.MEETING);
+  if (!sh) return;
+  const vals = sh.getDataRange().getValues();
+  if (String(vals[0][4]) !== 'Maks Peserta') return;
+  const rows = vals.slice(1).map(function (o) {
+    return [o[0], o[1], o[2], o[3], o[6], 60, '', o[4], o[5], o[6], o[6], o[7]];
+  });
+  sh.clearContents();
+  sh.getRange(1, 1, 1, HEAD.Meeting.length).setValues([HEAD.Meeting]);
+  if (rows.length) sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
 }
 
 function sheet_(name) {
@@ -92,6 +110,8 @@ function doPost(e) {
 const ACTIONS = {
   searchKaryawan: searchKaryawan_,
   createMeeting: createMeeting_,
+  listMyMeetings: listMyMeetings_,
+  cancelMeeting: cancelMeeting_,
   checkRoom: checkRoom_,
   join: join_,
   ping: ping_,
@@ -116,20 +136,57 @@ function createMeeting_(r) {
   const user = login_(r.karyawanId, r.pin);
   if (!user.can_host) throw new Error('Hanya karyawan dengan kode PIC MEET atau ALL yang bisa membuat meeting.');
 
+  const now = new Date();
+  let sched = now, status = 'Aktif', started = now;
+  if (r.scheduledAt) {
+    sched = new Date(r.scheduledAt);
+    if (isNaN(sched.getTime())) throw new Error('Jadwal tidak valid');
+    if (sched.getTime() < now.getTime() - 5 * 60000) throw new Error('Jadwal sudah lewat. Pilih waktu yang akan datang.');
+    if (sched.getTime() > now.getTime() + CFG.MAKS_HARI_JADWAL * 86400000) throw new Error('Jadwal maksimal ' + CFG.MAKS_HARI_JADWAL + ' hari ke depan');
+    status = 'Terjadwal'; started = '';
+  }
+  const dur = Math.min(480, Math.max(15, Number(r.duration) || 60));
+  const agenda = clean_(r.agenda, 2000);
+
   const sh = sheet_(SH.MEETING);
   const used = {};
   sh.getDataRange().getValues().slice(1).forEach(function (row) { used[norm_(row[M.CODE])] = true; });
   let code;
   do { code = newCode_(); } while (used[norm_(code)]);
 
-  sh.appendRow([code, title, user.nama, user.id, CFG.MAX_PESERTA, 'Aktif', new Date(), '']);
-  return { ok: true, room: code, title: title, host: user.nama };
+  sh.appendRow([code, title, user.nama, user.id, sched, dur, agenda, CFG.MAX_PESERTA, status, now, started, '']);
+  return { ok: true, room: code, title: title, host: user.nama, status: status, scheduledAt: sched.toISOString(), duration: dur };
+}
+
+function listMyMeetings_(r) {
+  const user = login_(r.karyawanId, r.pin);
+  const rows = sheet_(SH.MEETING).getDataRange().getValues().slice(1)
+    .filter(function (x) { return String(x[M.HOSTID]) === String(user.id) && JOINABLE[x[M.STATUS]]; })
+    .map(function (x) {
+      return { room: x[M.CODE], title: x[M.TITLE], host: x[M.HOST], status: x[M.STATUS],
+               scheduledAt: iso_(x[M.SCHED] || x[M.CREATED]), duration: Number(x[M.DUR]) || 60, agenda: x[M.AGENDA] || '' };
+    })
+    .sort(function (a, b) { return a.scheduledAt < b.scheduledAt ? -1 : 1; });
+  return { ok: true, name: user.nama, rows: rows };
+}
+
+function cancelMeeting_(r) {
+  const user = login_(r.karyawanId, r.pin);
+  const m = findMeeting_(r.room, true);
+  if (String(m.hostId) !== String(user.id)) throw new Error('Hanya pembuat meeting yang bisa membatalkan.');
+  if (m.status !== 'Terjadwal') throw new Error('Hanya meeting yang belum dimulai yang bisa dibatalkan.');
+  const sh = sheet_(SH.MEETING);
+  sh.getRange(m.rowNo, M.STATUS + 1).setValue('Dibatalkan');
+  sh.getRange(m.rowNo, M.ENDED + 1).setValue(new Date());
+  return { ok: true };
 }
 
 function checkRoom_(r) {
   const m = findMeeting_(r.room);
   const active = activeRows_(m.code);
-  return { ok: true, room: m.code, title: m.title, host: m.host, active: active.length, max: m.max };
+  return { ok: true, room: m.code, title: m.title, host: m.host, active: active.length, max: m.max,
+           status: m.status, scheduledAt: iso_(m.sched), duration: m.duration,
+           opensAt: new Date(new Date(m.sched).getTime() - CFG.BUKA_SEBELUM_MENIT * 60000).toISOString() };
 }
 
 function join_(r) {
@@ -139,6 +196,18 @@ function join_(r) {
   const user = login_(r.karyawanId, r.pin);
 
   const now = new Date();
+  let startedAt = m.started || m.created;
+  if (m.status === 'Terjadwal') {
+    const opens = new Date(new Date(m.sched).getTime() - CFG.BUKA_SEBELUM_MENIT * 60000);
+    const isHost = String(m.hostId) === String(user.id) || user.can_host;
+    if (now < opens && !isHost) {
+      throw new Error('Meeting belum dibuka. Peserta bisa masuk mulai ' + fmt_(opens) + ' (' + CFG.BUKA_SEBELUM_MENIT + ' menit sebelum jadwal ' + fmt_(m.sched) + ').');
+    }
+    const msh = sheet_(SH.MEETING);
+    msh.getRange(m.rowNo, M.STATUS + 1).setValue('Aktif');
+    msh.getRange(m.rowNo, M.STARTED + 1).setValue(now);
+    startedAt = now;
+  }
   // Tutup sesi lama orang yang sama di room ini (misalnya refresh / pindah perangkat)
   const hSh = sheet_(SH.HADIR);
   const vals = hSh.getDataRange().getValues();
@@ -163,7 +232,8 @@ function join_(r) {
     title: m.title,
     host: m.host,
     max: m.max,
-    startedAt: iso_(m.created),
+    startedAt: iso_(startedAt),
+    agenda: m.agenda,
     joinedAt: now.toISOString(),
     peers: active.map(function (a) {
       return { peerId: a.row[H.PEER], name: a.row[H.NAME], joinedAt: iso_(a.row[H.IN]) };
@@ -221,7 +291,7 @@ function saveNotes_(r) {
   // Notulen: satu baris per room (ditimpa saat disimpan ulang)
   const nSh = sheet_(SH.NOTULEN);
   const nVals = nSh.getDataRange().getValues();
-  const record = [m.code, m.title, m.created, clean_(r.agenda, 5000), clean_(r.catatan, 20000), by, now];
+  const record = [m.code, m.title, m.started || m.sched, clean_(r.agenda, 5000), clean_(r.catatan, 20000), by, now];
   let found = 0;
   for (let i = 1; i < nVals.length; i++) {
     if (norm_(nVals[i][0]) === norm_(m.code)) { found = i + 1; break; }
@@ -250,7 +320,9 @@ function endMeeting_(r) {
   const a = findAttend_(r.attendId);
   const m = findMeeting_(a.row[H.CODE], true);
   const now = new Date();
-  sheet_(SH.MEETING).getRange(m.rowNo, M.STATUS + 1, 1, 3).setValues([['Selesai', m.created, now]]);
+  const msh = sheet_(SH.MEETING);
+  msh.getRange(m.rowNo, M.STATUS + 1).setValue('Selesai');
+  msh.getRange(m.rowNo, M.ENDED + 1).setValue(now);
 
   const hSh = sheet_(SH.HADIR);
   const vals = hSh.getDataRange().getValues();
@@ -270,11 +342,14 @@ function findMeeting_(room, allowEnded) {
   for (let i = 1; i < vals.length; i++) {
     const row = vals[i];
     if (norm_(row[M.CODE]) === key) {
-      if (!allowEnded && row[M.STATUS] !== 'Aktif') throw new Error('Meeting ini sudah selesai');
+      if (!allowEnded && !JOINABLE[row[M.STATUS]]) {
+        throw new Error(row[M.STATUS] === 'Dibatalkan' ? 'Meeting ini sudah dibatalkan' : 'Meeting ini sudah selesai');
+      }
       return {
-        rowNo: i + 1, code: row[M.CODE], title: row[M.TITLE], host: row[M.HOST],
+        rowNo: i + 1, code: row[M.CODE], title: row[M.TITLE], host: row[M.HOST], hostId: row[M.HOSTID],
+        sched: row[M.SCHED] || row[M.CREATED], duration: Number(row[M.DUR]) || 60, agenda: String(row[M.AGENDA] || ''),
         max: Number(row[M.MAX]) || CFG.MAX_PESERTA,
-        status: row[M.STATUS], created: row[M.CREATED]
+        status: row[M.STATUS], created: row[M.CREATED], started: row[M.STARTED]
       };
     }
   }
@@ -318,6 +393,10 @@ function newCode_() {
   let s = '';
   for (let i = 0; i < 5; i++) s += A.charAt(Math.floor(Math.random() * A.length));
   return 'BMA-' + s.slice(0, 3) + '-' + s.slice(3);
+}
+
+function fmt_(d) {
+  return Utilities.formatDate(new Date(d), Session.getScriptTimeZone(), "EEE dd/MM/yyyy HH:mm");
 }
 
 function norm_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }

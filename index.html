@@ -34,6 +34,7 @@ svg.i{width:18px;height:18px;flex-shrink:0}
 .btn.ghost{background:transparent}
 .btn.danger{background:var(--red);border-color:var(--red);color:#fff}
 .btn.block{width:100%}
+a.btn{color:var(--text)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .field{display:flex;flex-direction:column;gap:6px}
 .field label{font-size:13px;font-weight:500}
@@ -88,6 +89,13 @@ svg.i{width:18px;height:18px;flex-shrink:0}
 .picked{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--orsoft);border:1px solid var(--or)}
 .picked .grow div:first-child{font-weight:600;color:var(--ortext)}
 .hint{font-size:12px;color:var(--muted);line-height:1.5}
+.sched-info{padding:10px 12px;border-radius:10px;background:var(--orsoft);color:var(--ortext);font-size:13px;line-height:1.5}
+.mlist{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow-y:auto}
+.mitem{padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.mitem .acts{display:flex;flex-wrap:wrap;gap:6px}
+.mitem .acts .btn{min-height:36px;padding:6px 10px;font-size:12px}
+.st{font-size:11px;padding:2px 7px;border-radius:5px;background:var(--btn);color:var(--muted)}
+.st.live{background:#14361F;color:#4ADE80}
 .row2>*{flex:1}
 
 /* room */
@@ -236,6 +244,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
       <form id="fJoin2" class="lobby-form hidden" autocomplete="off">
         <h2>Masuk dengan akun Fusion4</h2>
         <div class="meet-card"><b id="j2Title"></b><span class="muted small" id="j2Info"></span></div>
+        <div id="j2Sched" class="sched-info hidden"></div>
         <div class="field picker" id="jPicker"><label for="jEmp">Nama karyawan</label></div>
         <div class="field"><label for="jPin">PIN Fusion4</label><input id="jPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
         <div class="row2">
@@ -247,10 +256,27 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
       <form id="fCreate" class="lobby-form hidden" autocomplete="off">
         <h2>Buat meeting baru</h2>
         <div class="field"><label for="cTitle">Judul meeting</label><input id="cTitle" class="input" maxlength="100" placeholder="Contoh: Rapat Koordinasi Mingguan" required></div>
+        <div class="field">
+          <span style="font-size:13px;font-weight:500">Waktu</span>
+          <div class="tabs2" role="radiogroup" aria-label="Waktu meeting">
+            <button type="button" id="mNow" class="active" role="radio" aria-checked="true">Mulai sekarang</button>
+            <button type="button" id="mSched" role="radio" aria-checked="false">Jadwalkan</button>
+          </div>
+        </div>
+        <div id="schedBox" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+          <div class="row2">
+            <div class="field"><label for="cDate">Tanggal</label><input id="cDate" class="input" type="date"></div>
+            <div class="field"><label for="cTime">Jam mulai</label><input id="cTime" class="input" type="time" step="300"></div>
+          </div>
+          <div class="field"><label for="cDur">Durasi</label>
+            <select id="cDur" class="input"><option value="30">30 menit</option><option value="60" selected>1 jam</option><option value="90">1,5 jam</option><option value="120">2 jam</option><option value="180">3 jam</option><option value="240">4 jam</option></select></div>
+          <div class="field"><label for="cAgenda">Agenda (opsional)</label><textarea id="cAgenda" class="input" rows="3" maxlength="2000" placeholder="1. …&#10;2. …" style="resize:vertical;font-size:14px"></textarea></div>
+        </div>
         <div class="field picker" id="cPicker"><label for="cEmp">Nama Anda (host)</label></div>
         <div class="field"><label for="cPin">PIN Fusion4</label><input id="cPin" class="input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required style="letter-spacing:.3em"></div>
         <div class="hint">Hanya karyawan dengan kode PIC <b>MEET</b> atau <b>ALL</b> di Fusion4 SmartGate yang bisa membuat meeting.</div>
         <button class="btn primary block" type="submit" id="bCreate">Buat &amp; Masuk</button>
+        <button class="btn ghost block" type="button" id="bMySched">Lihat jadwal meeting saya</button>
       </form>
 
       <div id="lobbyErr" class="err hidden" role="alert"></div>
@@ -437,7 +463,7 @@ function modal(html) {
   $('#modalCard').innerHTML = html; $('#modal').classList.remove('hidden');
   const f = $('#modalCard button'); if (f) f.focus();
 }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modalCard').innerHTML = ''; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modalCard').innerHTML = ''; $('#modalCard').onclick = null; }
 
 /* =====================================================================
    API (Google Apps Script) + mode uji lokal
@@ -470,17 +496,34 @@ function mockApi(action, d) {
         if (!u.canHost) return fail('Hanya karyawan dengan kode PIC MEET atau ALL yang bisa membuat meeting.');
         const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];
         const room = 'BMA-' + s.slice(0, 3) + '-' + s.slice(3);
-        db.meetings[normRoom(room)] = { room, title: d.title, host: u.nama, status: 'Aktif', created: now, max: 15 }; save();
-        return Promise.resolve({ ok: true, room, title: d.title, host: u.nama });
+        const sched = d.scheduledAt || now, status = d.scheduledAt ? 'Terjadwal' : 'Aktif';
+        db.meetings[normRoom(room)] = { room, title: d.title, host: u.nama, hostId: u.id, status, created: now, started: d.scheduledAt ? '' : now, sched, duration: d.duration || 60, agenda: d.agenda || '', max: 15 }; save();
+        return Promise.resolve({ ok: true, room, title: d.title, host: u.nama, status, scheduledAt: sched, duration: d.duration || 60 });
       }
-      case 'checkRoom': { const m = find(d.room); if (m.status !== 'Aktif') return fail('Meeting ini sudah selesai'); return Promise.resolve({ ok: true, room: m.room, title: m.title, host: m.host, active: active(m.room).length, max: m.max }); }
-      case 'join': {
-        const m = find(d.room); if (m.status !== 'Aktif') return fail('Meeting ini sudah selesai');
+      case 'listMyMeetings': {
         const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah (mode uji: PIN 123456)');
+        return Promise.resolve({ ok: true, name: u.nama, rows: Object.values(db.meetings).filter(m => m.hostId === u.id && (m.status === 'Terjadwal' || m.status === 'Aktif'))
+          .map(m => ({ room: m.room, title: m.title, status: m.status, scheduledAt: m.sched, duration: m.duration, agenda: m.agenda })) });
+      }
+      case 'cancelMeeting': {
+        const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah');
+        const m = find(d.room); if (m.hostId !== u.id) return fail('Hanya pembuat meeting yang bisa membatalkan.');
+        if (m.status !== 'Terjadwal') return fail('Hanya meeting yang belum dimulai yang bisa dibatalkan.');
+        m.status = 'Dibatalkan'; save(); return Promise.resolve({ ok: true });
+      }
+      case 'checkRoom': { const m = find(d.room); if (m.status !== 'Aktif' && m.status !== 'Terjadwal') return fail('Meeting ini sudah ' + (m.status === 'Dibatalkan' ? 'dibatalkan' : 'selesai'));
+        return Promise.resolve({ ok: true, room: m.room, title: m.title, host: m.host, active: active(m.room).length, max: m.max, status: m.status, scheduledAt: m.sched || m.created, duration: m.duration || 60, opensAt: new Date(new Date(m.sched || m.created).getTime() - 900000).toISOString() }); }
+      case 'join': {
+        const m = find(d.room); if (m.status !== 'Aktif' && m.status !== 'Terjadwal') return fail('Meeting ini sudah selesai');
+        const u = MOCK_EMP.find(x => x.id === d.karyawanId); if (!u || d.pin !== '123456') return fail('Nama atau PIN salah (mode uji: PIN 123456)');
+        if (m.status === 'Terjadwal') {
+          if (Date.now() < new Date(m.sched).getTime() - 900000 && !(m.hostId === u.id || u.canHost)) return fail('Meeting belum dibuka. Peserta bisa masuk mulai ' + fmtTime(new Date(new Date(m.sched).getTime() - 900000).toISOString()) + '.');
+          m.status = 'Aktif'; m.started = now;
+        }
         db.hadir.filter(h => h.room === m.room && h.kid === u.id && !h.out).forEach(h => { h.out = now; h.dur = 0; });
         const act = active(m.room); if (act.length >= m.max) return fail('Room penuh');
         const id = rid(); db.hadir.push({ id, room: m.room, kid: u.id, name: u.nama, peerId: d.peerId, in: now, out: '', seen: now }); save();
-        return Promise.resolve({ ok: true, attendId: id, name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.created, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
+        return Promise.resolve({ ok: true, attendId: id, name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.started || m.created, agenda: m.agenda, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
       }
       case 'ping': {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
@@ -697,6 +740,13 @@ $('#fJoin1').onsubmit = async e => {
     S.pendingJoin = { room: r.room };
     $('#j2Title').textContent = r.title;
     $('#j2Info').textContent = 'Kode ' + r.room + ' · Host: ' + r.host + ' · ' + r.active + ' peserta di dalam · maks. ' + r.max;
+    const si = $('#j2Sched');
+    if (r.status === 'Terjadwal') {
+      const early = Date.now() < new Date(r.opensAt).getTime();
+      si.textContent = 'Jadwal: ' + fmtSched(r.scheduledAt) + ' (' + fmtDur(r.duration) + ').' +
+        (early ? ' Peserta bisa masuk mulai ' + fmtTime(r.opensAt) + '. Host bisa membuka room lebih awal.' : ' Room sudah bisa dimasuki.');
+      si.classList.remove('hidden');
+    } else si.classList.add('hidden');
     $('#fJoin1').classList.add('hidden'); $('#fJoin2').classList.remove('hidden'); $('#jPin').value = '';
     (pickJoin.get() ? $('#jPin') : $('#jEmp')).focus();
   } catch (err) { lobbyErr(err.message); }
@@ -711,19 +761,87 @@ $('#fJoin2').onsubmit = async e => {
   try { await enterRoom({ room: S.pendingJoin.room, karyawanId: emp.id, pin }); } catch (err) { lobbyErr(err.message || String(err)); }
   busy($('#bJoin'), false);
 };
+let createMode = 'now';
+function setCreateMode(m) {
+  createMode = m;
+  $('#mNow').classList.toggle('active', m === 'now'); $('#mSched').classList.toggle('active', m === 'sched');
+  $('#mNow').setAttribute('aria-checked', m === 'now'); $('#mSched').setAttribute('aria-checked', m === 'sched');
+  $('#schedBox').classList.toggle('hidden', m !== 'sched');
+  $('#bCreate').textContent = m === 'sched' ? 'Jadwalkan Meeting' : 'Buat & Masuk';
+  if (m === 'sched' && !$('#cDate').value) {
+    const d = new Date(Date.now() + 86400000); d.setHours(9, 0, 0, 0);
+    const p = n => String(n).padStart(2, '0');
+    $('#cDate').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); $('#cTime').value = '09:00';
+  }
+  if (m === 'sched') { const t = new Date(); const p = n => String(n).padStart(2, '0'); $('#cDate').min = t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()); }
+}
+$('#mNow').onclick = () => setCreateMode('now');
+$('#mSched').onclick = () => setCreateMode('sched');
+
+function hostCreds() {
+  const emp = pickCreate.get(), pin = $('#cPin').value.trim();
+  if (!emp) { lobbyErr('Pilih nama Anda dari daftar.'); return null; }
+  if (!pin) { lobbyErr('Masukkan PIN Fusion4 Anda.'); return null; }
+  return { karyawanId: emp.id, pin };
+}
 $('#fCreate').onsubmit = async e => {
   e.preventDefault(); lobbyErr('');
-  const title = $('#cTitle').value.trim(), emp = pickCreate.get(), pin = $('#cPin').value.trim();
+  const title = $('#cTitle').value.trim();
   if (!title) return lobbyErr('Isi judul meeting.');
-  if (!emp) return lobbyErr('Pilih nama Anda dari daftar.');
-  if (!pin) return lobbyErr('Masukkan PIN Fusion4 Anda.');
-  busy($('#bCreate'), true, 'Membuat meeting…');
+  const cr = hostCreds(); if (!cr) return;
+  let extra = {};
+  if (createMode === 'sched') {
+    if (!$('#cDate').value || !$('#cTime').value) return lobbyErr('Isi tanggal dan jam mulai.');
+    const at = new Date($('#cDate').value + 'T' + $('#cTime').value);
+    if (isNaN(at)) return lobbyErr('Tanggal/jam tidak valid.');
+    if (at.getTime() < Date.now() - 5 * 60000) return lobbyErr('Jadwal sudah lewat. Pilih waktu yang akan datang.');
+    extra = { scheduledAt: at.toISOString(), duration: Number($('#cDur').value), agenda: $('#cAgenda').value.trim() };
+  }
+  busy($('#bCreate'), true, createMode === 'sched' ? 'Menjadwalkan…' : 'Membuat meeting…');
   try {
-    const r = await api('createMeeting', { title, karyawanId: emp.id, pin });
-    await enterRoom({ room: r.room, karyawanId: emp.id, pin, created: true });
+    const r = await api('createMeeting', { title, ...cr, ...extra });
+    if (r.status === 'Terjadwal') {
+      showScheduledModal({ ...r, agenda: extra.agenda });
+      $('#cTitle').value = ''; $('#cAgenda').value = '';
+    } else await enterRoom({ room: r.room, ...cr, created: true });
   } catch (err) { lobbyErr(err.message || String(err)); }
   busy($('#bCreate'), false);
 };
+
+async function showMySchedule() {
+  lobbyErr('');
+  const cr = hostCreds(); if (!cr) return;
+  const b = $('#bMySched'); busy(b, true, 'Memuat jadwal…');
+  try {
+    const r = await api('listMyMeetings', cr);
+    const items = r.rows.map((m, i) => `<div class="mitem">
+        <div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><b>${esc(m.title)}</b>
+          <div class="muted small">${esc(m.status === 'Aktif' ? 'Sedang berlangsung' : fmtSched(m.scheduledAt) + ' · ' + fmtDur(m.duration))}</div>
+          <div class="muted small">Kode ${esc(m.room)}</div></div>
+          <span class="st ${m.status === 'Aktif' ? 'live' : ''}">${esc(m.status)}</span></div>
+        <div class="acts"><button class="btn primary" type="button" data-go="${i}">Masuk</button><button class="btn ghost" type="button" data-copy="${i}">Salin undangan</button>
+          ${m.status === 'Terjadwal' ? `<a class="btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(gcalLink(m))}">Google Calendar</a><button class="btn ghost" type="button" data-cancel="${i}" style="color:var(--redtext)">Batalkan</button>` : ''}</div>
+      </div>`).join('');
+    modal(`<h3>Jadwal meeting saya</h3><div class="muted small">${esc(r.name)} · meeting terjadwal dan yang sedang berlangsung</div>
+      <div class="mlist">${items || '<div class="muted">Belum ada meeting terjadwal.</div>'}</div>
+      <button class="btn ghost block" type="button" id="mClose">Tutup</button>`);
+    $('#mClose').onclick = closeModal;
+    $('#modalCard').onclick = async ev => {
+      const go = ev.target.closest('[data-go]'), cp = ev.target.closest('[data-copy]'), cc = ev.target.closest('[data-cancel]');
+      if (cp) copyText(inviteText(r.rows[cp.dataset.copy]), 'Undangan disalin.');
+      if (go) { const m = r.rows[go.dataset.go]; closeModal(); try { await enterRoom({ room: m.room, ...cr }); } catch (err) { lobbyErr(err.message); } }
+      if (cc) {
+        const m = r.rows[cc.dataset.cancel];
+        if (cc.dataset.sure !== '1') { cc.dataset.sure = '1'; cc.textContent = 'Yakin batalkan?'; return; }
+        cc.disabled = true; cc.textContent = 'Membatalkan…';
+        try { await api('cancelMeeting', { ...cr, room: m.room }); toast('Meeting "' + m.title + '" dibatalkan.'); closeModal(); showMySchedule(); }
+        catch (err) { toast(err.message); cc.disabled = false; cc.textContent = 'Batalkan'; }
+      }
+    };
+  } catch (err) { lobbyErr(err.message); }
+  busy(b, false);
+}
+$('#bMySched').onclick = showMySchedule;
 
 /* =====================================================================
    MASUK ROOM
@@ -768,6 +886,7 @@ async function enterRoom({ room, karyawanId, pin, created }) {
   $('#rTitle').textContent = S.title;
   ensureMeTile();
   j.peers.forEach(p => connectTo(p.peerId, p.name, p.joinedAt));
+  if (j.agenda && !S.notes.ts && !S.notes.agenda) { S.notes.agenda = j.agenda; $('#nAgenda').value = j.agenda; }
   renderAll(); renderActions();
 
   S.timers.push(setInterval(tickTimer, 1000));
@@ -778,20 +897,55 @@ async function enterRoom({ room, karyawanId, pin, created }) {
   else toast('Anda bergabung ke ' + S.title);
 }
 
-function inviteLink() { return location.origin + location.pathname + '?room=' + encodeURIComponent(S.room); }
+function inviteLink(room) { return location.origin + location.pathname + '?room=' + encodeURIComponent(room || S.room); }
+const fmtSched = iso => new Date(iso).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+const fmtDur = m => m >= 60 ? (m / 60).toString().replace('.', ',') + ' jam' : m + ' menit';
+function inviteText(m) {
+  return 'Undangan BIMA Meet\n' + m.title + (m.scheduledAt && m.status === 'Terjadwal' ? '\nJadwal: ' + fmtSched(m.scheduledAt) + ' (' + fmtDur(m.duration) + ')' : '') +
+    '\nKode room: ' + m.room + '\nLink: ' + inviteLink(m.room) + '\nMasuk dengan nama dan PIN Fusion4 masing-masing.';
+}
+async function copyText(txt, ok) {
+  try { await navigator.clipboard.writeText(txt); toast(ok); }
+  catch (e) { toast('Gagal menyalin otomatis. Salin manual dari kotak link.'); }
+}
+const calStamp = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+function gcalLink(m) {
+  const end = new Date(new Date(m.scheduledAt).getTime() + m.duration * 60000);
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: m.title + ' (BIMA Meet)', dates: calStamp(m.scheduledAt) + '/' + calStamp(end),
+    details: (m.agenda ? 'Agenda:\n' + m.agenda + '\n\n' : '') + 'Kode room: ' + m.room + '\nLink: ' + inviteLink(m.room), location: inviteLink(m.room) });
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+function downloadIcs(m) {
+  const end = new Date(new Date(m.scheduledAt).getTime() + m.duration * 60000);
+  const e = t => String(t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BIMA//BIMA Meet//ID', 'BEGIN:VEVENT', 'UID:' + normRoom(m.room) + '@bimameet',
+    'DTSTAMP:' + calStamp(new Date()), 'DTSTART:' + calStamp(m.scheduledAt), 'DTEND:' + calStamp(end), 'SUMMARY:' + e(m.title + ' (BIMA Meet)'),
+    'DESCRIPTION:' + e((m.agenda ? 'Agenda:\n' + m.agenda + '\n\n' : '') + 'Kode room: ' + m.room + '\nLink: ' + inviteLink(m.room)),
+    'LOCATION:' + e(inviteLink(m.room)), 'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(m.title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'BIMA Meet ' + m.room + '.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function showScheduledModal(m) {
+  modal(`<h3>Meeting berhasil dijadwalkan</h3>
+    <div class="meet-card"><b>${esc(m.title)}</b><span class="muted small">${esc(fmtSched(m.scheduledAt))} · ${esc(fmtDur(m.duration))}</span></div>
+    <div class="code-box">${esc(m.room)}</div>
+    <input class="input" readonly value="${esc(inviteLink(m.room))}" aria-label="Link undangan" onclick="this.select()">
+    <div class="muted small" style="line-height:1.5">Peserta bisa masuk mulai 15 menit sebelum jadwal. Anda sebagai host bisa membuka room kapan saja lewat "Lihat jadwal meeting saya".</div>
+    <div class="row2"><button class="btn ghost" type="button" id="mCopy">Salin undangan</button><a class="btn ghost" id="mGcal" target="_blank" rel="noopener" href="${esc(gcalLink(m))}" style="text-decoration:none">Google Calendar</a></div>
+    <div class="row2"><button class="btn ghost" type="button" id="mIcs">Unduh .ics</button><button class="btn primary" type="button" id="mOk">Selesai</button></div>`);
+  $('#mCopy').onclick = () => copyText(inviteText(m), 'Undangan disalin.');
+  $('#mIcs').onclick = () => downloadIcs(m);
+  $('#mOk').onclick = closeModal;
+}
 function showCreatedModal() {
   modal(`<h3>Meeting berhasil dibuat</h3>
-    <div class="muted">Bagikan kode room atau link ini ke peserta. Kirim PIN secara terpisah.</div>
+    <div class="muted">Bagikan kode room atau link ini ke peserta. Peserta masuk dengan nama dan PIN Fusion4 masing-masing.</div>
     <div class="code-box">${esc(S.room)}</div>
     <input class="input" readonly value="${esc(inviteLink())}" aria-label="Link undangan" onclick="this.select()">
     <div class="row2"><button class="btn ghost" type="button" id="mCopy">Salin link</button><button class="btn primary" type="button" id="mOk">Mulai meeting</button></div>`);
   $('#mCopy').onclick = copyInvite; $('#mOk').onclick = closeModal;
 }
-async function copyInvite() {
-  const txt = 'Undangan BIMA Meet\n' + S.title + '\nKode room: ' + S.room + '\nLink: ' + inviteLink() + '\n(PIN dibagikan terpisah)';
-  try { await navigator.clipboard.writeText(txt); toast('Undangan disalin. Bagikan PIN secara terpisah.'); }
-  catch (e) { toast('Gagal menyalin. Kode room: ' + S.room); }
-}
+function copyInvite() { copyText(inviteText({ title: S.title, room: S.room }), 'Undangan disalin.'); }
 $('#bInvite').onclick = copyInvite;
 $('#bInvite2').onclick = copyInvite;
 
