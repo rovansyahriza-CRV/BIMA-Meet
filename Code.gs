@@ -22,7 +22,11 @@ const CFG = {
   MAKS_HARI_JADWAL: 90,   // jadwal paling jauh ke depan
   // Supabase Fusion4 SmartGate (publishable key memang aman untuk sisi klien)
   SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
-  SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz'
+  SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz',
+  // TURN server (wajib agar peserta beda jaringan bisa tersambung).
+  // Isi dengan URL API kredensial dari dashboard Metered (lihat README), contoh:
+  // 'https://NAMAAPP.metered.live/api/v1/turn/credentials?apiKey=XXXXXXXX'
+  TURN_API_URL: ''
 };
 
 const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem', SIGN: 'TandaTangan', PROFIL: 'Profil' };
@@ -245,6 +249,7 @@ function join_(r) {
     startedAt: iso_(startedAt),
     agenda: m.agenda,
     photo: (findProfil_(user.id) || {}).photo || '',
+    iceServers: iceServers_(),
     badgePhoto: user.foto || '',
     joinedAt: now.toISOString(),
     peers: active.map(function (a) {
@@ -436,6 +441,29 @@ function cleanActions_(list) {
   return (Array.isArray(list) ? list : []).slice(0, 100)
     .filter(function (x) { return x && clean_(x.task, 500); })
     .map(function (x) { return { task: clean_(x.task, 500), pic: clean_(x.pic, 80), due: clean_(x.due, 20), done: !!x.done }; });
+}
+
+/* ---------- TURN server: ambil kredensial dari Metered, disimpan di cache 6 jam ---------- */
+function iceServers_() {
+  if (!CFG.TURN_API_URL) return [];
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('ice_servers');
+  if (hit) return JSON.parse(hit);
+  try {
+    const res = UrlFetchApp.fetch(CFG.TURN_API_URL, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) return [];
+    const list = JSON.parse(res.getContentText());
+    if (!Array.isArray(list)) return [];
+    cache.put('ice_servers', JSON.stringify(list), 21600);
+    return list;
+  } catch (e) { return []; }
+}
+
+// Jalankan manual dari editor untuk mengecek TURN sudah benar
+function testTurn() {
+  CacheService.getScriptCache().remove('ice_servers');
+  const list = iceServers_();
+  Logger.log(list.length ? ('OK, ' + list.length + ' server TURN/STUN diterima: ' + list.map(function (x) { return x.urls; }).join(', ')) : 'GAGAL: TURN_API_URL kosong atau salah');
 }
 
 /* ---------- foto profil (disimpan per ID karyawan, dipakai lagi di meeting berikutnya) ---------- */

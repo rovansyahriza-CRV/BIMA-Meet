@@ -950,6 +950,8 @@ async function enterRoom({ room, karyawanId, pin, created }) {
   Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name: j.name, karyawanId: j.karyawanId, attendId: j.attendId, photo: j.photo || '', badgePhoto: j.badgePhoto || '', joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
   if (!MD.realMic) S.me.mic = false;
   MD.audioTrack.enabled = S.me.mic;
+  S.hasTurn = Array.isArray(j.iceServers) && j.iceServers.some(x => /turns?:/.test([].concat(x.urls).join(' ')));
+  if (Array.isArray(j.iceServers) && j.iceServers.length) peer.options.config = { iceServers: CONFIG.ICE_SERVERS.concat(j.iceServers) };
   history.replaceState(null, '', location.pathname + '?room=' + encodeURIComponent(S.room));
 
   peer.on('connection', conn => setupConn(conn));
@@ -1059,6 +1061,7 @@ function setupConn(conn) {
   const P = ensurePeer(conn.peer);
   if (P.conn && P.conn !== conn) { try { P.conn.close(); } catch (_) {} }
   P.conn = conn;
+  setTimeout(() => watchIce(P, conn.peerConnection), 0);
   conn.on('open', () => { conn.send({ t: 'hello', name: S.name, joinedAt: S.joinedAt, state: myState(), photo: myPhoto() }); renderHeader(); });
   conn.on('data', d => { try { onData(P, d); } catch (e) { console.warn(e); } });
   conn.on('close', () => { if (P.conn === conn) removePeer(P.id); });
@@ -1068,9 +1071,25 @@ function setupCall(P, call) {
   if (P.call && P.call !== call) { try { P.call.close(); } catch (_) {} }
   P.call = call;
   applyVideo(call);
+  watchIce(P, call.peerConnection);
   call.on('stream', st => { P.stream = st; attachRemote(P); applyVideo(call); });
   call.on('close', () => { if (P.call === call) P.call = null; });
   call.on('error', () => {});
+}
+function watchIce(P, pc) {
+  if (!pc || pc._watched) return; pc._watched = true;
+  const upd = () => {
+    const st = pc.iceConnectionState;
+    if (st === 'connected' || st === 'completed') { P.failed = false; }
+    if (st === 'failed') {
+      if (!P.failed && !S.left) {
+        P.failed = true;
+        toast('Koneksi ke ' + (P.name || 'peserta') + ' gagal. ' + (S.hasTurn ? 'Jaringan sangat ketat, coba ganti jaringan.' : 'Jaringan memblokir koneksi langsung, TURN server belum dipasang.'), 7000);
+      }
+    }
+    refreshTile(P.id); renderHeader();
+  };
+  pc.addEventListener('iceconnectionstatechange', upd);
 }
 function attachRemote(P) {
   P.audio.srcObject = P.stream; P.audio.play().catch(() => {});
@@ -1201,7 +1220,7 @@ function refreshTile(id) {
   el.querySelector('.mute').classList.toggle('hidden', !!st.mic && (me ? MD.realMic : true));
   let tg = '';
   if (st.share) tg = 'Share layar';
-  else if (!me && !P.stream) tg = Date.now() - P.since > 25000 ? 'Belum tersambung' : 'Menyambung…';
+  else if (!me && !P.stream) tg = P.failed ? 'Gagal tersambung' : (Date.now() - P.since > 25000 ? 'Belum tersambung' : 'Menyambung…');
   else if (st.cam) tg = 'Kamera';
   tag.textContent = tg; tag.classList.toggle('hidden', !tg); tag.classList.toggle('wait', !me && !P.stream);
 }

@@ -48,20 +48,19 @@ Kalau `GAS_URL` dibiarkan kosong, aplikasi berjalan dalam **mode uji**: data han
 
 HTTPS dari GitHub Pages wajib ada, karena kamera dan mikrofon hanya bisa dipakai di halaman HTTPS.
 
-## 4. (Disarankan) Tambahkan TURN server
+## 4. (Wajib) Pasang TURN server
 
-Tanpa TURN, sebagian peserta di jaringan kantor yang ketat atau di provider seluler tertentu bisa gagal tersambung (di tile muncul "Belum tersambung").
+Tanpa TURN, peserta yang berada di jaringan berbeda (WiFi kantor dengan data seluler, beda provider, jaringan kantor yang ketat) sering **tidak bisa tersambung**. Gejalanya, kotak peserta tertahan di "Menyambung…" atau "Gagal tersambung".
 
-1. Daftar gratis di **metered.ca** → menu TURN Server → buat kredensial (kuota gratis bulanan).
-2. Salin `urls`, `username`, dan `credential`, lalu tambahkan ke `ICE_SERVERS` di `index.html`:
+1. Daftar gratis di **https://dashboard.metered.ca/signup** (gratis 20 GB per bulan, tanpa kartu kredit) dan beri nama app, misalnya `bimameet`.
+2. Di dashboard buka menu **TURN Server**, lalu klik **Add New Credential** kalau belum ada.
+3. Salin URL **API** untuk mengambil kredensial. Bentuknya:
+   `https://bimameet.metered.live/api/v1/turn/credentials?apiKey=XXXXXXXX`
+4. Tempel URL itu ke `TURN_API_URL` di bagian atas **`Code.gs`** (bukan di index.html, supaya API key tidak terlihat publik).
+5. Di editor Apps Script, jalankan fungsi **`testTurn`** lalu lihat **Log eksekusi**. Harus muncul `OK, ... server TURN/STUN diterima`.
+6. **Terapkan → Kelola deployment → Edit → Versi baru → Terapkan.**
 
-```js
-ICE_SERVERS: [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'turn:XXXX.relay.metered.ca:443', username: 'USER', credential: 'PASS' },
-  { urls: 'turns:XXXX.relay.metered.ca:443?transport=tcp', username: 'USER', credential: 'PASS' }
-],
-```
+Kredensial TURN dikirim ke peserta saat mereka masuk room, dan disimpan di cache selama 6 jam.
 
 ## 5. (Opsional) PeerServer sendiri
 
