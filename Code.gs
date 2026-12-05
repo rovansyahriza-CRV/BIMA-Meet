@@ -25,13 +25,14 @@ const CFG = {
   SUPABASE_KEY: 'sb_publishable_XNqLw7iz873TtrLn9ag8dQ_AkL2rImz'
 };
 
-const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem', SIGN: 'TandaTangan' };
+const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ACTION: 'ActionItem', SIGN: 'TandaTangan', PROFIL: 'Profil' };
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
   Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
   ActionItem: ['Kode Room', 'No', 'Tugas', 'PIC', 'Target', 'Status', 'Disimpan Pada'],
+  Profil:     ['ID Karyawan', 'Nama', 'Foto', 'Diubah'],
   TandaTangan: ['Kode Verifikasi', 'Kode Room', 'Judul', 'ID Karyawan', 'Nama', 'Jabatan', 'Waktu', 'MoM Hash', 'Versi']
 };
 
@@ -126,6 +127,7 @@ const ACTIONS = {
   reviseMom: reviseMom_,
   signMom: signMom_,
   verifySign: verifySign_,
+  setPhoto: setPhoto_,
   endMeeting: endMeeting_
 };
 
@@ -242,6 +244,8 @@ function join_(r) {
     max: m.max,
     startedAt: iso_(startedAt),
     agenda: m.agenda,
+    photo: (findProfil_(user.id) || {}).photo || '',
+    badgePhoto: user.foto || '',
     joinedAt: now.toISOString(),
     peers: active.map(function (a) {
       return { peerId: a.row[H.PEER], name: a.row[H.NAME], joinedAt: iso_(a.row[H.IN]) };
@@ -432,6 +436,32 @@ function cleanActions_(list) {
   return (Array.isArray(list) ? list : []).slice(0, 100)
     .filter(function (x) { return x && clean_(x.task, 500); })
     .map(function (x) { return { task: clean_(x.task, 500), pic: clean_(x.pic, 80), due: clean_(x.due, 20), done: !!x.done }; });
+}
+
+/* ---------- foto profil (disimpan per ID karyawan, dipakai lagi di meeting berikutnya) ---------- */
+function setPhoto_(r) {
+  const a = findAttend_(r.attendId);
+  const photo = String(r.photo || '');
+  const sh = sheet_(SH.PROFIL);
+  const cur = findProfil_(a.row[H.KID]);
+  if (!photo) {
+    if (cur) sh.deleteRow(cur.rowNo);
+    return { ok: true, photo: '' };
+  }
+  if (!/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+\/=]+$/.test(photo)) throw new Error('Format foto tidak valid');
+  if (photo.length > 45000) throw new Error('Ukuran foto terlalu besar');
+  const rec = [a.row[H.KID], a.row[H.NAME], photo, new Date()];
+  if (cur) sh.getRange(cur.rowNo, 1, 1, rec.length).setValues([rec]);
+  else sh.appendRow(rec);
+  return { ok: true, photo: photo };
+}
+
+function findProfil_(kid) {
+  const vals = sheet_(SH.PROFIL).getDataRange().getValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (String(vals[i][0]) === String(kid)) return { rowNo: i + 1, photo: String(vals[i][2] || '') };
+  }
+  return null;
 }
 
 function findNotulen_(code) {

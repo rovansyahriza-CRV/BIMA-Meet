@@ -112,6 +112,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Finalisasi & tanda tangan | Host klik **Finalisasi & minta tanda tangan**: isi MoM dikunci dan diberi hash SHA-256. Tiap peserta klik **Tanda tangani MoM**. Status siapa yang sudah/belum tanda tangan tampil langsung. **Revisi MoM** membuka edit lagi, dan tanda tangan lama tidak berlaku untuk versi berikutnya. |
 | Ekspor MoM (PDF) | File PDF berisi peserta, agenda, catatan, action item, dan kotak tanda tangan digital: QR, nama, jabatan, waktu, dan kode verifikasi. Sebelum final, PDF diberi tanda DRAFT. |
 | Verifikasi QR | Scan QR di PDF untuk membuka `?verify=SIG-XXXX`, yang menampilkan penanda tangan, waktu, versi, dan status **SAH** atau **TIDAK BERLAKU** (kalau MoM sudah direvisi). |
+| Foto profil | Tab **Peserta → Ganti foto**. Foto dipotong jadi kotak, dikecilkan, lalu disimpan di sheet `Profil` atas ID karyawan, sehingga otomatis terpakai lagi di meeting berikutnya sampai diganti atau dihapus. Kalau belum diatur, dipakai foto Digital Badge (kalau ada), lalu inisial nama. |
 | Hadir | Jam masuk/keluar dicatat otomatis. **Ekspor Excel** mengunduh file .xlsx. |
 | Host | Peserta yang paling awal masuk. Kalau host keluar, peran host pindah otomatis ke peserta berikutnya. |
 
@@ -131,6 +132,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif, Jabatan |
 | Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada, Status, Versi, MoM Hash, Difinalisasi Oleh, Difinalisasi Pada |
 | ActionItem | Kode Room, No, Tugas, PIC, Target, Status, Disimpan Pada |
+| Profil | ID Karyawan, Nama, Foto (gambar kecil ±10–40 KB), Diubah |
 | TandaTangan | Kode Verifikasi, Kode Room, Judul, ID Karyawan, Nama, Jabatan, Waktu, MoM Hash, Versi |
 
 PIN tidak pernah disimpan di Google Sheet. Pencocokan PIN dilakukan oleh fungsi `meet_login` di Supabase.

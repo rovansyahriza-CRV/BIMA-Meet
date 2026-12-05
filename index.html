@@ -61,7 +61,7 @@ a.btn{color:var(--text)}
 .preview video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 .mirror{transform:scaleX(-1)}
 .pv-avatar{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:0 16px}
-.avatar{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;background:var(--or)}
+.avatar{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;background:var(--or);background-size:cover;background-position:center}
 .avatar.big{width:96px;height:96px;font-size:34px}
 .pv-ctl{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:center;gap:10px}
 .pill{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;font-weight:600;font-size:13px;border:1px solid var(--line2);background:rgba(15,15,16,.85);min-height:44px}
@@ -122,7 +122,7 @@ a.btn{color:var(--text)}
 .tile.speaking{box-shadow:0 0 0 3px var(--green)}
 .tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 .tile.screen video{object-fit:contain}
-.tile .avatar{width:64px;height:64px;font-size:22px}
+.tile .avatar{width:72px;height:72px;font-size:22px}
 .tile .lbl{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;font-size:12px}
 .tile .nm{padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .tag{position:absolute;top:8px;left:8px;font-size:11px;padding:2px 7px;border-radius:5px;background:rgba(0,0,0,.6)}
@@ -139,7 +139,10 @@ a.btn{color:var(--text)}
 .strip{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .chipp{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:999px;font-size:12px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
 .chipp.speaking{box-shadow:0 0 0 2px var(--green)}
-.av-s{width:28px;height:28px;flex-shrink:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff}
+.av-s{width:28px;height:28px;flex-shrink:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;background-size:cover;background-position:center}
+.my-prof{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;background:var(--card2);margin-bottom:10px}
+.my-prof .avatar{width:56px;height:56px;font-size:18px;flex-shrink:0}
+.my-prof .btn{min-height:34px;padding:6px 10px;font-size:12px}
 
 /* panel */
 .panel{flex:0 0 360px;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel);min-height:0}
@@ -356,7 +359,12 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
         </form>
       </div>
 
-      <div id="pPeople" class="pbody hidden"><div class="scroll" id="peopleList" style="gap:0;padding-top:8px"></div><div class="pfoot"><button class="btn ghost" type="button" id="bInvite2">Salin undangan</button></div></div>
+      <div id="pPeople" class="pbody hidden"><div style="padding:12px 16px 0"><div class="my-prof">
+          <div class="avatar" id="myAv"></div>
+          <div class="grow" style="min-width:0"><div style="font-weight:600" id="myName"></div><div class="muted small" id="myPhotoInfo">Foto profil tampil saat kamera mati</div>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn primary" type="button" id="bPhoto">Ganti foto</button><button class="btn ghost" type="button" id="bPhotoDel">Hapus foto</button></div></div>
+          <input type="file" id="photoInput" accept="image/*" class="hidden"></div></div>
+        <div class="scroll" id="peopleList" style="gap:0;padding-top:0"></div><div class="pfoot"><button class="btn ghost" type="button" id="bInvite2">Salin undangan</button></div></div>
 
       <div id="pNotes" class="pbody hidden">
         <div class="scroll">
@@ -463,6 +471,15 @@ const initials = n => { const p = String(n || '?').trim().split(/\s+/); return (
 const fmtTime = iso => iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '–';
 const fmtDate = iso => new Date(iso || Date.now()).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const normRoom = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const safeImg = u => (typeof u === 'string' && u.length < 60000 && /^(data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+|https:\/\/[^\s"'()\\]+)$/.test(u)) ? u : '';
+function paintAvatar(el, name, photo) {
+  const ph = safeImg(photo);
+  el.style.backgroundColor = colorFor(name || '?');
+  el.style.backgroundImage = ph ? 'url("' + ph + '")' : '';
+  el.textContent = ph ? '' : initials(name || '?');
+}
+const avStyle = (name, photo) => { const ph = safeImg(photo); return 'background-color:' + colorFor(name || '?') + (ph ? ';background-image:url(&quot;' + esc(ph) + '&quot;)' : ''); };
+const avText = (name, photo) => safeImg(photo) ? '' : esc(initials(name || '?'));
 
 const IC = {
   mic: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>',
@@ -542,7 +559,7 @@ function mockApi(action, d) {
         db.hadir.filter(h => h.room === m.room && h.kid === u.id && !h.out).forEach(h => { h.out = now; h.dur = 0; });
         const act = active(m.room); if (act.length >= m.max) return fail('Room penuh');
         const id = rid(); db.hadir.push({ id, room: m.room, kid: u.id, name: u.nama, peerId: d.peerId, in: now, out: '', seen: now }); save();
-        return Promise.resolve({ ok: true, attendId: id, name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.started || m.created, agenda: m.agenda, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
+        return Promise.resolve({ ok: true, attendId: id, photo: (db.profil || {})[u.id] || '', badgePhoto: '', name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.started || m.created, agenda: m.agenda, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
       }
       case 'ping': {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
@@ -570,6 +587,11 @@ function mockApi(action, d) {
         db.mom[k] = st; save();
         const signatures = st.status === 'Final' ? db.sigs.filter(x => x.room === k && x.hash === st.hash).map(x => ({ code: x.code, karyawanId: x.kid, name: x.name, jabatan: x.jabatan, signedAt: x.at })) : [];
         return Promise.resolve({ ok: true, mom: { ...st, signatures } });
+      }
+      case 'setPhoto': {
+        const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
+        db.profil = db.profil || {}; if (d.photo) db.profil[h.kid] = d.photo; else delete db.profil[h.kid]; save();
+        return Promise.resolve({ ok: true, photo: d.photo || '' });
       }
       case 'verifySign': {
         const sg = (db.sigs || []).find(x => x.code === String(d.code).toUpperCase()); if (!sg) return fail('Kode verifikasi tidak ditemukan');
@@ -647,8 +669,9 @@ const S = {
   peers: new Map(), chats: [], unread: 0, tab: 'chat',
   notes: { agenda: '', catatan: '', actions: [], by: '', ts: 0 },
   slides: null, view: 'gallery', lastPresenter: null, timers: [], gotHistory: false,
-  pendingJoin: null
+  pendingJoin: null, photo: '', badgePhoto: ''
 };
+const myPhoto = () => S.photo || S.badgePhoto || '';
 
 /* =====================================================================
    LOBBY
@@ -908,7 +931,7 @@ async function enterRoom({ room, karyawanId, pin, created }) {
   try { j = await api('join', { room, karyawanId, pin, peerId }); }
   catch (e) { peer.destroy(); throw e; }
 
-  Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name: j.name, karyawanId: j.karyawanId, attendId: j.attendId, joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
+  Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name: j.name, karyawanId: j.karyawanId, attendId: j.attendId, photo: j.photo || '', badgePhoto: j.badgePhoto || '', joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
   if (!MD.realMic) S.me.mic = false;
   MD.audioTrack.enabled = S.me.mic;
   history.replaceState(null, '', location.pathname + '?room=' + encodeURIComponent(S.room));
@@ -1020,7 +1043,7 @@ function setupConn(conn) {
   const P = ensurePeer(conn.peer);
   if (P.conn && P.conn !== conn) { try { P.conn.close(); } catch (_) {} }
   P.conn = conn;
-  conn.on('open', () => { conn.send({ t: 'hello', name: S.name, joinedAt: S.joinedAt, state: myState() }); renderHeader(); });
+  conn.on('open', () => { conn.send({ t: 'hello', name: S.name, joinedAt: S.joinedAt, state: myState(), photo: myPhoto() }); renderHeader(); });
   conn.on('data', d => { try { onData(P, d); } catch (e) { console.warn(e); } });
   conn.on('close', () => { if (P.conn === conn) removePeer(P.id); });
   conn.on('error', () => {});
@@ -1094,6 +1117,7 @@ function onData(P, d) {
   switch (d.t) {
     case 'hello': {
       const first = !P.hello;
+      P.photo = safeImg(d.photo);
       P.name = String(d.name || 'Peserta').slice(0, 60); P.joinedAt = d.joinedAt || P.joinedAt; P.state = { ...P.state, ...d.state }; P.hello = true;
       if (first && P.joinedAt > S.joinedAt) sysMsg(P.name + ' bergabung');
       if (first && P.joinedAt > S.joinedAt && isHostMe()) P.conn.send({ t: 'history', chats: S.chats.slice(-50), notes: S.notes });
@@ -1106,6 +1130,7 @@ function onData(P, d) {
       if (!P.state.slides && S.slides && S.slides.from === P.id) S.slides = null;
       renderAll(); break;
     }
+    case 'photo': P.photo = safeImg(d.photo); renderAll(); break;
     case 'chat': addChat({ id: d.id, name: String(d.name || '').slice(0, 60), text: String(d.text || '').slice(0, 1000), ts: d.ts }); break;
     case 'history':
       if (S.gotHistory) break; S.gotHistory = true;
@@ -1154,7 +1179,7 @@ function refreshTile(id) {
     v.classList.remove('hidden'); av.classList.add('hidden'); v.play().catch(() => {});
   } else { v.classList.add('hidden'); av.classList.remove('hidden'); }
   el.classList.toggle('screen', !!st.share);
-  av.textContent = initials(me ? S.name : (P.name || '?')); av.style.background = colorFor(me ? S.name : (P.name || id));
+  paintAvatar(av, me ? S.name : (P.name || '?'), me ? myPhoto() : P.photo);
   el.querySelector('.nm').textContent = name + (hostId() === id ? ' · Host' : '');
   el.querySelector('.hand').classList.toggle('hidden', !st.hand);
   el.querySelector('.mute').classList.toggle('hidden', !!st.mic && (me ? MD.realMic : true));
@@ -1210,17 +1235,66 @@ function renderControls() {
   $('#camInfo').textContent = 'Kamera aktif ' + camCount() + ' dari maks. ' + CONFIG.MAX_KAMERA;
 }
 function renderPeople() {
-  const list = [{ id: 'me', name: S.name + ' (Anda)', st: { ...S.me, mic: S.me.mic && MD.realMic } }];
-  S.peers.forEach(P => list.push({ id: P.id, name: P.name || 'Menghubungkan…', st: P.state, wait: !P.stream }));
+  const list = [{ id: 'me', name: S.name + ' (Anda)', nm: S.name, photo: myPhoto(), st: { ...S.me, mic: S.me.mic && MD.realMic } }];
+  S.peers.forEach(P => list.push({ id: P.id, name: P.name || 'Menghubungkan…', nm: P.name, photo: P.photo, st: P.state, wait: !P.stream }));
+  renderMyProfile();
   const h = hostId();
   $('#peopleList').innerHTML = list.map(x => {
     const s = [x.st.mic ? 'Mic aktif' : 'Mic mati'];
     if (x.st.cam) s.push('Kamera'); if (x.st.share) s.push('Share layar'); if (x.st.slides) s.push('Presentasi slide'); if (x.st.hand) s.push('Angkat tangan'); if (x.wait) s.push('Menyambung…');
-    return `<div class="person"><span class="av-s" style="background:${colorFor(x.name)}">${esc(initials(x.name))}</span>
+    return `<div class="person"><span class="av-s" style="${avStyle(x.nm, x.photo)}">${avText(x.nm, x.photo)}</span>
       <div class="who"><div>${esc(x.name)}</div><div class="muted small">${esc(s.join(' · '))}</div></div>
       ${x.id === h ? '<span class="tag-host">Host</span>' : ''}</div>`;
   }).join('');
 }
+
+/* =====================================================================
+   FOTO PROFIL
+   ===================================================================== */
+function renderMyProfile() {
+  paintAvatar($('#myAv'), S.name, myPhoto());
+  $('#myName').textContent = S.name;
+  $('#myPhotoInfo').textContent = S.photo ? 'Foto tersimpan dan dipakai lagi di meeting berikutnya' : (S.badgePhoto ? 'Memakai foto Digital Badge' : 'Belum ada foto · tampil inisial saat kamera mati');
+  $('#bPhotoDel').classList.toggle('hidden', !S.photo);
+}
+function processPhoto(file) {
+  return new Promise((res, rej) => {
+    if (!/^image\//.test(file.type)) return rej(new Error('Pilih file gambar (JPG/PNG).'));
+    if (file.size > 15 * 1048576) return rej(new Error('Gambar terlalu besar (maks. 15 MB).'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const s = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - s) / 2, sy = (img.naturalHeight - s) / 2;
+      const c = document.createElement('canvas'); c.width = c.height = 192;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, sx, sy, s, s, 0, 0, 192, 192);
+      URL.revokeObjectURL(url);
+      let q = 0.85, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 40000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      res(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Gambar tidak bisa dibaca.')); };
+    img.src = url;
+  });
+}
+async function savePhoto(photo) {
+  const r = await api('setPhoto', { attendId: S.attendId, photo });
+  S.photo = r.photo || '';
+  broadcast({ t: 'photo', photo: myPhoto() });
+  renderAll(); renderMyProfile();
+}
+$('#bPhoto').onclick = () => { $('#photoInput').value = ''; $('#photoInput').click(); };
+$('#photoInput').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const b = $('#bPhoto'); busy(b, true, 'Menyimpan…');
+  try { await savePhoto(await processPhoto(f)); toast('Foto profil tersimpan. Akan dipakai lagi di meeting berikutnya.'); }
+  catch (err) { toast('Gagal menyimpan foto: ' + err.message, 5000); }
+  busy(b, false);
+};
+$('#bPhotoDel').onclick = async () => {
+  const b = $('#bPhotoDel'); busy(b, true, 'Menghapus…');
+  try { await savePhoto(''); toast(S.badgePhoto ? 'Foto dihapus. Kembali memakai foto Digital Badge.' : 'Foto profil dihapus.'); }
+  catch (err) { toast('Gagal: ' + err.message); }
+  busy(b, false);
+};
 
 /* =====================================================================
    KONTROL: mic, kamera, share, tangan
@@ -1397,8 +1471,8 @@ function updateStage() {
     if (sl && sl.ready) { cv.classList.remove('hidden'); ld.classList.add('hidden'); renderSlide(); }
     else { cv.classList.add('hidden'); ld.classList.remove('hidden'); if (sl && sl.chunks) slideProgress(); else ld.textContent = 'Menunggu slide dari ' + nameOf(pid) + '…'; }
   }
-  const list = [{ id: 'me', name: S.name }].concat([...S.peers.values()].map(x => ({ id: x.id, name: x.name || '…' })));
-  $('#strip').innerHTML = list.map(x => `<div class="chipp" id="chip-${esc(x.id)}"><span class="av-s" style="background:${colorFor(x.name)}">${esc(initials(x.name))}</span>${esc(x.id === 'me' ? 'Anda' : x.name)}</div>`).join('');
+  const list = [{ id: 'me', name: S.name, photo: myPhoto() }].concat([...S.peers.values()].map(x => ({ id: x.id, name: x.name || '…', photo: x.photo })));
+  $('#strip').innerHTML = list.map(x => `<div class="chipp" id="chip-${esc(x.id)}"><span class="av-s" style="${avStyle(x.name, x.photo)}">${avText(x.name, x.photo)}</span>${esc(x.id === 'me' ? 'Anda' : x.name)}</div>`).join('');
 }
 
 /* =====================================================================
