@@ -204,6 +204,25 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
 .ctl.leave{background:var(--red);border-color:var(--red);color:#fff}
 .ctl.mob{display:none}
 
+/* layar penuh presentasi: tombol mengambang */
+.fs-only{display:none!important}
+#room.fs .fs-only{display:inline-flex!important}
+#room.fs .topbar,#room.fs .viewbar,#room.fs #strip,#room.fs #grid{display:none!important}
+#room.fs .stage-col{padding:0;overflow:hidden}
+#room.fs #stage{position:fixed;inset:0;z-index:40;background:#000;gap:0;display:flex!important}
+#room.fs .stage-box{border-radius:0;min-height:0;height:100vh}
+#room.fs .stage-bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:45;background:rgba(14,14,16,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 30px rgba(0,0,0,.5);transition:opacity .25s}
+#room.fs #bFull{display:none}
+#room.fs .controls{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:46;background:rgba(14,14,16,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:10px;gap:8px;box-shadow:0 10px 36px rgba(0,0,0,.55);transition:opacity .25s;flex-wrap:nowrap;max-width:calc(100vw - 24px)}
+#room.fs .ctl{min-width:0;padding:11px 13px}
+#room.fs .ctl .t{display:none}
+#room.fs .ctl.mob{display:inline-flex}
+#room.fs.idle .controls,#room.fs.idle .stage-bar{opacity:0;pointer-events:none}
+#room.fs.idle{cursor:none}
+#room.fs .panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);z-index:50;border-left:1px solid var(--line2);box-shadow:-10px 0 40px rgba(0,0,0,.6);transform:translateX(105%);transition:transform .2s;height:auto;border-radius:0}
+#room.fs .panel.open{transform:none}
+#room.fs .ptabs .x{display:inline-flex;align-items:center;justify-content:center}
+
 /* toast & modal */
 #toasts{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(92vw,460px)}
 .toast{padding:10px 16px;border-radius:10px;background:#26262A;box-shadow:0 6px 24px rgba(0,0,0,.5);border:1px solid var(--line2);font-size:13px;line-height:1.5;text-align:center}
@@ -359,6 +378,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
             <button id="sNext" class="btn primary" type="button">Berikutnya</button>
           </span>
           <b id="sNoView" class="hidden"></b>
+          <button id="bFull" class="btn ghost" type="button" title="Layar penuh (F)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span class="t">Layar penuh</span></button>
         </div>
         <div id="strip" class="strip"></div>
       </div>
@@ -421,12 +441,13 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
   <footer class="controls">
     <button class="ctl" id="bMic" type="button"></button>
     <button class="ctl" id="bCam" type="button"></button>
-    <button class="ctl" id="bShare" type="button" aria-label="Share layar"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="t">Share layar</span></button>
-    <button class="ctl" id="bSlides" type="button" aria-label="Slide Sinkron"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18M5 4v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4M12 16v4M9 20h6"/></svg><span class="t">Slide Sinkron</span></button>
+    <button class="ctl" id="bShare" type="button" title="Share layar" aria-label="Share layar"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="t">Share layar</span></button>
+    <button class="ctl" id="bSlides" type="button" title="Slide Sinkron" aria-label="Slide Sinkron"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18M5 4v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4M12 16v4M9 20h6"/></svg><span class="t">Slide Sinkron</span></button>
     <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden">
-    <button class="ctl" id="bHand" type="button" aria-label="Angkat tangan"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg><span class="t">Angkat tangan</span></button>
-    <button class="ctl mob" id="bPanel" type="button" aria-label="Buka panel chat dan notulen"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="unreadM" class="badge hidden"></span></button>
-    <button class="ctl leave" id="bLeave" type="button" aria-label="Keluar dari meeting"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="t">Keluar</span></button>
+    <button class="ctl" id="bHand" type="button" title="Angkat tangan" aria-label="Angkat tangan"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg><span class="t">Angkat tangan</span></button>
+    <button class="ctl mob" id="bPanel" type="button" title="Chat, peserta &amp; notulen" aria-label="Buka panel chat dan notulen"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="unreadM" class="badge hidden"></span></button>
+    <button class="ctl fs-only" id="bFsExit" type="button" aria-label="Keluar layar penuh" title="Keluar layar penuh (Esc)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3"/></svg><span class="t">Keluar layar penuh</span></button>
+    <button class="ctl leave" id="bLeave" type="button" title="Keluar dari meeting" aria-label="Keluar dari meeting"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="t">Keluar</span></button>
   </footer>
 </section>
 
@@ -1353,9 +1374,11 @@ function renderControls() {
   $('#bMic').className = 'ctl' + (mic ? '' : ' off');
   $('#bMic').innerHTML = (mic ? IC.mic : IC.micOff) + '<span class="t">' + (mic ? 'Mic aktif' : 'Mic mati') + '</span>';
   $('#bMic').setAttribute('aria-label', mic ? 'Matikan mikrofon' : 'Nyalakan mikrofon');
+  $('#bMic').title = $('#bMic').getAttribute('aria-label');
   $('#bCam').className = 'ctl' + (S.me.cam ? ' on' : '');
   $('#bCam').innerHTML = (S.me.cam ? IC.cam : IC.camOff) + '<span class="t">' + (S.me.cam ? 'Kamera aktif' : 'Kamera mati') + '</span>';
   $('#bCam').setAttribute('aria-label', S.me.cam ? 'Matikan kamera' : 'Nyalakan kamera');
+  $('#bCam').title = $('#bCam').getAttribute('aria-label');
   $('#bShare').classList.toggle('on', S.me.share); $('#bShare').querySelector('.t').textContent = S.me.share ? 'Hentikan share' : 'Share layar';
   $('#bSlides').classList.toggle('on', S.me.slides); $('#bSlides').querySelector('.t').textContent = S.me.slides ? 'Hentikan slide' : 'Slide Sinkron';
   $('#bHand').classList.toggle('on', S.me.hand); $('#bHand').querySelector('.t').textContent = S.me.hand ? 'Turunkan tangan' : 'Angkat tangan';
@@ -1566,6 +1589,43 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => { clearTimeout(window._rs); window._rs = setTimeout(renderSlide, 150); });
 
+/* ---------- layar penuh presentasi ---------- */
+let fsIdleT = 0;
+const inFs = () => $('#room').classList.contains('fs');
+function fsWake() {
+  if (!inFs()) return;
+  $('#room').classList.remove('idle'); clearTimeout(fsIdleT);
+  fsIdleT = setTimeout(() => {
+    if (inFs() && !$('#panel').classList.contains('open') && !document.querySelector('#room .controls:hover, #room .stage-bar:hover')) $('#room').classList.add('idle');
+  }, 3000);
+}
+function enterFs() {
+  if (inFs()) return;
+  $('#room').classList.add('fs'); fsWake();
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) { try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+  setTimeout(renderSlide, 250);
+}
+function exitFs() {
+  if (!inFs()) return;
+  $('#room').classList.remove('fs', 'idle'); clearTimeout(fsIdleT); $('#panel').classList.remove('open');
+  const fe = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fe) { try { const p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+  setTimeout(renderSlide, 250);
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  if (!(document.fullscreenElement || document.webkitFullscreenElement) && inFs()) exitFs();   // tombol Esc
+}));
+['mousemove', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, fsWake, { passive: true }));
+$('#bFull').onclick = enterFs;
+$('#bFsExit').onclick = exitFs;
+$('#stageBox').addEventListener('dblclick', () => inFs() ? exitFs() : enterFs());
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === 'f' || e.key === 'F') && S.inRoom && !$('#stage').classList.contains('hidden')) { e.preventDefault(); inFs() ? exitFs() : enterFs(); }
+});
+
 $('#vGallery').onclick = () => { S.view = 'gallery'; updateStage(); };
 $('#vStage').onclick = () => { S.view = 'stage'; updateStage(); };
 
@@ -1577,7 +1637,7 @@ function updateStage() {
   $('#viewBtns').classList.toggle('hidden', !pid);
   $('#vGallery').classList.toggle('on', !stage); $('#vStage').classList.toggle('on', stage);
   $('#grid').classList.toggle('hidden', stage); $('#stage').classList.toggle('hidden', !stage);
-  if (!stage) { $('#stageVideo').srcObject = null; return; }
+  if (!stage) { $('#stageVideo').srcObject = null; exitFs(); return; }
 
   const me = pid === 'me', P = me ? null : S.peers.get(pid);
   const st = me ? S.me : P.state;
@@ -2023,7 +2083,7 @@ $('#bLeave').onclick = () => {
 
 async function leaveRoom({ endedBy, ended }) {
   if (S.left) return;
-  S.left = true; S.inRoom = false;
+  S.left = true; S.inRoom = false; exitFs();
   S.timers.forEach(clearInterval); S.timers = [];
   const attendId = S.attendId;
   S.peers.forEach(P => { try { P.conn && P.conn.close(); } catch (_) {} try { P.call && P.call.close(); } catch (_) {} P.audio.remove(); });
