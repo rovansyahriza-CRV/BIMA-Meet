@@ -114,13 +114,14 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Layar penuh | Saat ada presentasi (share layar atau Slide Sinkron), klik **Layar penuh**, tekan **F**, atau klik dua kali pada layar presentasi. Tombol mic, kamera, share, slide, tangan, chat, dan keluar mengambang di bawah, sedangkan navigasi slide di atas. Keduanya otomatis tersembunyi setelah 3 detik dan muncul lagi saat mouse digerakkan atau layar disentuh. Keluar dengan **Esc** atau tombol keluar layar penuh. |
 | Slide Sinkron | Simpan PPT sebagai PDF lalu pilih file-nya. File dikirim sekali, setelah itu hanya nomor slide yang dikirim. Navigasi pakai tombol atau panah ← →. |
 | Chat | Pesan ke semua peserta. Peserta yang baru masuk menerima 50 pesan terakhir. |
-| Notulen | Agenda dan tabel **Hasil Pembahasan** (No., Topik Bahasan, PIC, Status, Remarks). Semua peserta bisa mengedit dan perubahannya tersinkron. **Simpan ke Sheet** menyimpan ke sheet `Notulen` dan `Pembahasan`. |
+| Notulen | Agenda dan tabel **Hasil Pembahasan** (No., Topik Bahasan, PIC, Status, Remarks). Hanya **pembuat meeting** dan karyawan dengan **PIC MEET/ALL** yang bisa menulis. Peserta lain hanya bisa membaca (dicek juga di server), tapi tetap bisa menandatangani setelah final. **Simpan ke Sheet** menyimpan ke sheet `Notulen` dan `Pembahasan`. |
 | Finalisasi & tanda tangan | Host klik **Finalisasi & minta tanda tangan**: isi MoM dikunci dan diberi hash SHA-256. Tiap peserta klik **Tanda tangani MoM**. Status siapa yang sudah/belum tanda tangan tampil langsung. **Revisi MoM** membuka edit lagi, dan tanda tangan lama tidak berlaku untuk versi berikutnya. |
 | Ekspor MoM (PDF) | Format abu-abu tua + oranye: header (No. Dok, versi), info meeting (Subjek, tanggal, waktu, host, notulis), Peserta, Agenda, tabel Hasil Pembahasan dengan warna status, dan kotak tanda tangan digital QR. Sebelum final, PDF diberi tanda DRAFT. |
 | Verifikasi QR | Scan QR di PDF untuk membuka `?verify=SIG-XXXX`, yang menampilkan penanda tangan, waktu, versi, dan status **SAH** atau **TIDAK BERLAKU** (kalau MoM sudah direvisi). |
 | Foto profil | Tab **Peserta → Ganti foto**. Foto dipotong jadi kotak, dikecilkan, lalu disimpan di sheet `Profil` atas ID karyawan, sehingga otomatis terpakai lagi di meeting berikutnya sampai diganti atau dihapus. Kalau belum diatur, dipakai foto Digital Badge (kalau ada), lalu inisial nama. |
 | Hadir | Jam masuk/keluar dicatat otomatis. **Ekspor Excel** mengunduh file .xlsx. |
-| Host | Peserta yang paling awal masuk. Kalau host keluar, peran host pindah otomatis ke peserta berikutnya. |
+| Host | Pembuat meeting, walaupun keluar lalu masuk lagi. Kalau pembuat meeting tidak ada di room, peserta paling awal yang jadi host. |
+| Akhiri meeting | Tombol **Keluar → Akhiri meeting untuk semua** tersedia untuk pembuat meeting dan PIC MEET/ALL. Status meeting jadi **Selesai** dan room tidak bisa dimasuki lagi. Meeting yang ditinggal semua peserta lebih dari 30 menit juga otomatis ditutup. |
 
 ## Batasan
 
@@ -135,7 +136,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 | Sheet | Kolom |
 |---|---|
 | Meeting | Kode Room, Judul, Host, ID Host, Jadwal Mulai, Durasi (menit), Agenda, Maks Peserta, Status (Terjadwal/Aktif/Selesai/Dibatalkan), Dibuat, Dimulai, Selesai |
-| Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif, Jabatan |
+| Kehadiran | ID, Kode Room, ID Karyawan, Nama, Peer ID, Masuk, Keluar, Durasi (menit), Terakhir Aktif, Jabatan, Hak MoM |
 | Notulen | Kode Room, Judul, Tanggal, Agenda, Catatan, Disimpan Oleh, Disimpan Pada, Status, Versi, MoM Hash, Difinalisasi Oleh, Difinalisasi Pada |
 | Pembahasan | Kode Room, No, Topik Bahasan, PIC, Status (Open/On Progress/Closed/Info), Remarks, Disimpan Pada |
 | Profil | ID Karyawan, Nama, Foto (gambar kecil ±10–40 KB), Diubah |

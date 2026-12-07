@@ -19,6 +19,7 @@ const CFG = {
   MAX_PESERTA: 15,      // batas peserta per room
   STALE_MENIT: 3,       // peserta dianggap keluar jika tidak ada ping selama ini
   BUKA_SEBELUM_MENIT: 15, // peserta boleh masuk sekian menit sebelum jadwal
+  KOSONG_TUTUP_MENIT: 30, // meeting aktif tanpa peserta selama ini dianggap selesai
   MAKS_HARI_JADWAL: 90,   // jadwal paling jauh ke depan
   // Supabase Fusion4 SmartGate (publishable key memang aman untuk sisi klien)
   SUPABASE_URL: 'https://nhmpwjriextmbotmvvbu.supabase.co',
@@ -38,7 +39,7 @@ const STATUS_ITEM = ['Open', 'On Progress', 'Closed', 'Info'];
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
-  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan'],
+  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan', 'Hak MoM'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
   Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Remarks', 'Disimpan Pada'],
   Profil:     ['ID Karyawan', 'Nama', 'Foto', 'Diubah'],
@@ -48,7 +49,7 @@ const HEAD = {
 // Kolom (0-based) yang sering dipakai
 const M = { CODE: 0, TITLE: 1, HOST: 2, HOSTID: 3, SCHED: 4, DUR: 5, AGENDA: 6, MAX: 7, STATUS: 8, CREATED: 9, STARTED: 10, ENDED: 11 };
 const JOINABLE = { 'Terjadwal': true, 'Aktif': true };
-const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8, JAB: 9 };
+const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8, JAB: 9, EDIT: 10 };
 const N = { CODE: 0, TITLE: 1, DATE: 2, AGENDA: 3, NOTES: 4, BY: 5, AT: 6, STATUS: 7, VER: 8, HASH: 9, FBY: 10, FAT: 11 };
 const T = { CODE: 0, ROOM: 1, TITLE: 2, KID: 3, NAME: 4, JAB: 5, AT: 6, HASH: 7, VER: 8 };
 
@@ -226,6 +227,7 @@ function cancelMeeting_(r) {
 
 function checkRoom_(r) {
   const m = findMeeting_(r.room);
+  if (expireIfAbandoned_(m)) throw new Error('Meeting ini sudah selesai');
   const active = activeRows_(m.code);
   return { ok: true, room: m.code, title: m.title, host: m.host, active: active.length, max: m.max,
            status: m.status, scheduledAt: iso_(m.sched), duration: m.duration,
@@ -237,6 +239,8 @@ function join_(r) {
   const peerId = String(r.peerId || '');
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(peerId)) throw new Error('ID koneksi tidak valid');
   const user = login_(r.karyawanId, r.pin);
+  if (expireIfAbandoned_(m)) throw new Error('Meeting ini sudah selesai');
+  const canEdit = !!user.can_host || String(m.hostId) === String(user.id);
 
   const now = new Date();
   let startedAt = m.started || m.created;
@@ -264,13 +268,15 @@ function join_(r) {
   if (active.length >= m.max) throw new Error('Room penuh (maks. ' + m.max + ' peserta)');
 
   const id = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
-  hSh.appendRow([id, m.code, user.id, user.nama, peerId, now, '', '', now, user.kualifikasi || '']);
+  hSh.appendRow([id, m.code, user.id, user.nama, peerId, now, '', '', now, user.kualifikasi || '', canEdit]);
 
   return {
     ok: true,
     attendId: id,
     name: user.nama,
     karyawanId: user.id,
+    canEdit: canEdit,
+    hostId: m.hostId,
     room: m.code,
     title: m.title,
     host: m.host,
@@ -331,6 +337,7 @@ function attendance_(r) {
 
 function saveNotes_(r) {
   const a = findAttend_(r.attendId);
+  requireEditor_(a);
   const m = findMeeting_(a.row[H.CODE], true);
   const cur = findNotulen_(m.code);
   if (cur && cur.row[N.STATUS] === 'Final') {
@@ -372,6 +379,7 @@ function getMom_(r) {
 
 function finalizeMom_(r) {
   const a = findAttend_(r.attendId);
+  requireEditor_(a);
   const m = findMeeting_(a.row[H.CODE], true);
   const by = a.row[H.NAME];
   const content = momContent_(m, r);
@@ -391,6 +399,7 @@ function finalizeMom_(r) {
 
 function reviseMom_(r) {
   const a = findAttend_(r.attendId);
+  requireEditor_(a);
   const cur = findNotulen_(a.row[H.CODE]);
   if (!cur || cur.row[N.STATUS] !== 'Final') return { ok: true, mom: momState_(a.row[H.CODE]) };
   sheet_(SH.NOTULEN).getRange(cur.rowNo, N.STATUS + 1).setValue('Draft');
@@ -566,6 +575,7 @@ function sha256Hex_(text) {
 
 function endMeeting_(r) {
   const a = findAttend_(r.attendId);
+  requireEditor_(a);
   const m = findMeeting_(a.row[H.CODE], true);
   const now = new Date();
   const msh = sheet_(SH.MEETING);
@@ -581,6 +591,32 @@ function endMeeting_(r) {
 }
 
 /* ============ HELPER ============ */
+
+// Hak menulis MoM & mengakhiri meeting: pembuat meeting atau karyawan dengan PIC MEET/ALL
+function requireEditor_(a) {
+  const v = a.row[H.EDIT];
+  if (!(v === true || String(v).toUpperCase() === 'TRUE')) {
+    throw new Error('Hanya pembuat meeting atau PIC dengan hak MoM (MEET/ALL) yang bisa melakukan ini.');
+  }
+}
+
+// Meeting "Aktif" yang ditinggal semua peserta lebih dari KOSONG_TUTUP_MENIT otomatis ditutup
+function expireIfAbandoned_(m) {
+  if (m.status !== 'Aktif') return false;
+  const key = norm_(m.code), now = Date.now(), staleLimit = now - CFG.STALE_MENIT * 60000;
+  let last = new Date(m.started || m.created).getTime(), anyActive = false;
+  sheet_(SH.HADIR).getDataRange().getValues().slice(1).forEach(function (h) {
+    if (norm_(h[H.CODE]) !== key) return;
+    const seen = new Date(h[H.SEEN]).getTime(), out = h[H.OUT] ? new Date(h[H.OUT]).getTime() : 0;
+    if (!h[H.OUT] && seen >= staleLimit) anyActive = true;
+    last = Math.max(last, seen || 0, out || 0);
+  });
+  if (anyActive || now - last < CFG.KOSONG_TUTUP_MENIT * 60000) return false;
+  const msh = sheet_(SH.MEETING);
+  msh.getRange(m.rowNo, M.STATUS + 1).setValue('Selesai');
+  msh.getRange(m.rowNo, M.ENDED + 1).setValue(new Date(last));
+  return true;
+}
 
 function findMeeting_(room, allowEnded) {
   const key = norm_(room);

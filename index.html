@@ -608,8 +608,9 @@ function mockApi(action, d) {
         }
         db.hadir.filter(h => h.room === m.room && h.kid === u.id && !h.out).forEach(h => { h.out = now; h.dur = 0; });
         const act = active(m.room); if (act.length >= m.max) return fail('Room penuh');
-        const id = rid(); db.hadir.push({ id, room: m.room, kid: u.id, name: u.nama, peerId: d.peerId, in: now, out: '', seen: now }); save();
-        return Promise.resolve({ ok: true, attendId: id, photo: (db.profil || {})[u.id] || '', badgePhoto: '', name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.started || m.created, agenda: m.agenda, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
+        const canEdit = !!u.canHost || m.hostId === u.id;
+        const id = rid(); db.hadir.push({ id, room: m.room, kid: u.id, name: u.nama, peerId: d.peerId, in: now, out: '', seen: now, canEdit }); save();
+        return Promise.resolve({ ok: true, canEdit, hostId: m.hostId, attendId: id, photo: (db.profil || {})[u.id] || '', badgePhoto: '', name: u.nama, karyawanId: u.id, room: m.room, title: m.title, host: m.host, max: m.max, startedAt: m.started || m.created, agenda: m.agenda, joinedAt: now, peers: act.map(h => ({ peerId: h.peerId, name: h.name, joinedAt: h.in })) });
       }
       case 'ping': {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
@@ -621,11 +622,12 @@ function mockApi(action, d) {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
         return Promise.resolve({ ok: true, rows: db.hadir.filter(x => x.room === h.room).map(x => ({ name: x.name, jabatan: (MOCK_EMP.find(e => e.id === x.kid) || {}).kualifikasi || '', in: x.in, out: x.out, dur: x.out ? x.dur : '', state: x.out ? 'Keluar' : 'Di room' })) });
       }
-      case 'saveNotes': { const h = db.hadir.find(x => x.id === d.attendId); const k = normRoom(h.room); const cur = db.mom && db.mom[k];
+      case 'saveNotes': { const h = db.hadir.find(x => x.id === d.attendId); if (!h.canEdit) return fail('Hanya pembuat meeting atau PIC dengan hak MoM yang bisa melakukan ini.'); const k = normRoom(h.room); const cur = db.mom && db.mom[k];
         if (cur && cur.status === 'Final') return fail('MoM sudah difinalisasi. Host perlu klik "Revisi MoM" dulu.');
         db.notes[k] = d; save(); return Promise.resolve({ ok: true, savedAt: now }); }
       case 'getMom': case 'finalizeMom': case 'reviseMom': case 'signMom': {
         const h = db.hadir.find(x => x.id === d.attendId); if (!h) return fail('Sesi tidak ditemukan');
+        if ((action === 'finalizeMom' || action === 'reviseMom') && !h.canEdit) return fail('Hanya pembuat meeting atau PIC dengan hak MoM yang bisa melakukan ini.');
         db.mom = db.mom || {}; db.sigs = db.sigs || []; const k = normRoom(h.room);
         let st = db.mom[k] || { status: 'Draft', version: 0, hash: '' };
         if (action === 'finalizeMom') { if (st.status === 'Final') return fail('MoM sudah final.'); st = { status: 'Final', version: st.version + 1, hash: rid() + rid() + rid(), finalBy: h.name, finalAt: now, agenda: d.agenda, items: cleanItemsArr(d.items).filter(a => a.topic.trim()) }; }
@@ -649,7 +651,7 @@ function mockApi(action, d) {
         return Promise.resolve({ ok: true, sign: { code: sg.code, room: db.meetings[sg.room].room, title: sg.title, name: sg.name, jabatan: sg.jabatan, signedAt: sg.at, version: sg.version, hash: sg.hash, meetingAt: db.meetings[sg.room].started, valid, reason: valid ? 'Tanda tangan sah untuk MoM versi final saat ini.' : 'MoM telah direvisi setelah tanda tangan ini dibuat.' } });
       }
       case 'endMeeting': {
-        const h = db.hadir.find(x => x.id === d.attendId); const m = db.meetings[normRoom(h.room)]; m.status = 'Selesai';
+        const h = db.hadir.find(x => x.id === d.attendId); if (!h.canEdit) return fail('Hanya pembuat meeting atau PIC dengan hak MoM yang bisa mengakhiri meeting.'); const m = db.meetings[normRoom(h.room)]; m.status = 'Selesai';
         db.hadir.filter(x => x.room === h.room && !x.out).forEach(x => { x.out = now; x.dur = Math.round((Date.now() - new Date(x.in)) / 60000); }); save();
         return Promise.resolve({ ok: true });
       }
@@ -1049,7 +1051,7 @@ async function enterRoom({ room, karyawanId, pin, created }) {
   try { j = await api('join', { room, karyawanId, pin, peerId }); }
   catch (e) { peer.destroy(); throw e; }
 
-  Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name: j.name, karyawanId: j.karyawanId, attendId: j.attendId, photo: j.photo || '', badgePhoto: j.badgePhoto || '', joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
+  Object.assign(S, { peer, room: j.room, title: j.title, host: j.host, name: j.name, karyawanId: j.karyawanId, attendId: j.attendId, canEdit: !!j.canEdit, hostKid: j.hostId, photo: j.photo || '', badgePhoto: j.badgePhoto || '', joinedAt: j.joinedAt, startedAt: j.startedAt, max: j.max, inRoom: true, left: false });
   if (!MD.realMic) S.me.mic = false;
   MD.audioTrack.enabled = S.me.mic;
   S.hasTurn = Array.isArray(j.iceServers) && j.iceServers.some(x => /turns?:/.test([].concat(x.urls).join(' ')));
@@ -1164,7 +1166,7 @@ function setupConn(conn) {
   if (P.conn && P.conn !== conn) { try { P.conn.close(); } catch (_) {} }
   P.conn = conn;
   setTimeout(() => watchIce(P, conn.peerConnection), 0);
-  conn.on('open', () => { conn.send({ t: 'hello', name: S.name, kid: S.karyawanId, joinedAt: S.joinedAt, state: myState(), photo: myPhoto() }); renderHeader(); });
+  conn.on('open', () => { conn.send({ t: 'hello', name: S.name, kid: S.karyawanId, canEdit: !!S.canEdit, joinedAt: S.joinedAt, state: myState(), photo: myPhoto() }); renderHeader(); });
   conn.on('data', d => { try { onData(P, d); } catch (e) { console.warn(e); } });
   conn.on('close', () => { if (P.conn === conn) removePeer(P.id); });
   conn.on('error', () => {});
@@ -1244,6 +1246,9 @@ async function applyVideo(call) {
 function updateAllCalls() { S.peers.forEach(P => P.call && applyVideo(P.call)); }
 
 function hostId() {
+  // pembuat meeting (kalau ada di room) selalu jadi host; kalau tidak ada, peserta paling awal
+  if (S.hostKid != null && String(S.karyawanId) === String(S.hostKid)) return 'me';
+  for (const P of S.peers.values()) if (P.kid && String(P.kid) === String(S.hostKid)) return P.id;
   let best = { id: 'me', t: S.joinedAt };
   S.peers.forEach(P => { if (P.joinedAt && P.joinedAt < best.t) best = { id: P.id, t: P.joinedAt }; });
   return best.id;
@@ -1264,6 +1269,7 @@ function onData(P, d) {
       const first = !P.hello;
       P.photo = safeImg(d.photo);
       P.kid = d.kid != null ? String(d.kid) : '';
+      P.canEdit = !!d.canEdit;
       // Orang yang sama masuk ulang (refresh / pindah perangkat): buang sambungan lamanya
       if (P.kid) S.peers.forEach(Q => { if (Q !== P && Q.kid === P.kid && (Q.joinedAt || '') <= (d.joinedAt || '')) removePeer(Q.id, true); });
       P.name = String(d.name || 'Peserta').slice(0, 60); P.joinedAt = d.joinedAt || P.joinedAt; P.state = { ...P.state, ...d.state }; P.hello = true;
@@ -1285,7 +1291,7 @@ function onData(P, d) {
       (d.chats || []).forEach(m => addChat(m, true));
       if (d.notes && d.notes.ts > (S.notes.ts || 0)) applyNotes(d.notes);
       break;
-    case 'notes': if (!momFinal() && d.notes && d.notes.ts >= (S.notes.ts || 0)) applyNotes(d.notes); break;
+    case 'notes': if (P.canEdit && !momFinal() && d.notes && d.notes.ts >= (S.notes.ts || 0)) applyNotes(d.notes); break;
     case 'mom': if (d.mom) applyMom(d.mom, P.name); break;
     case 'sl-meta':
       S.slides = { id: d.id, name: d.name, from: P.id, chunks: new Array(d.chunks), got: 0, page: d.page || 1, total: 0, ready: false };
@@ -1709,12 +1715,13 @@ $('#chatForm').onsubmit = e => {
 let notesTimer = 0;
 const momFinal = () => !!(S.mom && S.mom.status === 'Final');
 function notesChanged() {
-  if (momFinal()) return;
+  if (momFinal() || !S.canEdit) return;
   S.notes.by = S.name; S.notes.ts = Date.now(); renderNotesBy();
   clearTimeout(notesTimer); notesTimer = setTimeout(() => broadcast({ t: 'notes', notes: S.notes }), 400);
 }
 function renderNotesBy() {
-  $('#notesBy').textContent = S.notes.ts ? 'Terakhir diubah oleh ' + (S.notes.by === S.name ? 'Anda' : S.notes.by) + ' · ' + fmtTime(new Date(S.notes.ts).toISOString()) + ' · tersinkron ke semua peserta' : 'Semua peserta bisa mengedit · tersinkron otomatis';
+  $('#notesBy').textContent = S.notes.ts ? 'Terakhir diubah oleh ' + (S.notes.by === S.name ? 'Anda' : S.notes.by) + ' · ' + fmtTime(new Date(S.notes.ts).toISOString()) + ' · tersinkron ke semua peserta' : (S.canEdit ? 'Anda punya hak menulis MoM · tersinkron ke semua peserta' : 'Hanya bisa dibaca · MoM ditulis oleh PIC yang berwenang');
+  if (!S.canEdit) $('#notesBy').textContent = (S.notes.ts ? 'Diperbarui oleh ' + S.notes.by + ' · ' + fmtTime(new Date(S.notes.ts).toISOString()) + ' · ' : '') + 'Hanya bisa dibaca · MoM ditulis oleh PIC yang berwenang';
 }
 const ITEM_STATUS = ['Open', 'On Progress', 'Closed', 'Info'];
 const cleanItemsArr = arr => (Array.isArray(arr) ? arr : []).slice(0, 100).map(x => ({
@@ -1738,7 +1745,7 @@ function renderActions() {
 }
 $('#nAgenda').oninput = e => { S.notes.agenda = e.target.value; notesChanged(); };
 const onItemEdit = e => {
-  if (momFinal()) return;
+  if (momFinal() || !S.canEdit) return;
   const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null || !f || !S.notes.items[i]) return;
   S.notes.items[i][f] = e.target.value;
   if (f === 'status') e.target.className = 'ai st-' + e.target.value.split(' ')[0];
@@ -1747,15 +1754,16 @@ const onItemEdit = e => {
 $('#actList').addEventListener('input', onItemEdit);
 $('#actList').addEventListener('change', onItemEdit);
 $('#actList').addEventListener('click', e => {
-  const b = e.target.closest('[data-del]'); if (!b || momFinal()) return;
+  const b = e.target.closest('[data-del]'); if (!b || momFinal() || !S.canEdit) return;
   S.notes.items.splice(Number(b.dataset.del), 1); renderActions(); notesChanged();
 });
 $('#bAddAct').onclick = () => {
-  if (momFinal()) return;
+  if (momFinal() || !S.canEdit) return;
   S.notes.items.push({ topic: '', pic: '', status: 'Open', remarks: '' }); renderActions(); notesChanged();
   const ins = $$('#actList textarea[data-f="topic"]'); if (ins.length) ins[ins.length - 1].focus();
 };
 async function saveNotes(quiet) {
+  if (!S.canEdit) return false;
   if (momFinal()) { if (!quiet) toast('MoM sudah final dan tersimpan.'); return true; }
   const b = $('#bSaveNotes'); if (!quiet) busy(b, true, 'Menyimpan…');
   try {
@@ -1821,16 +1829,18 @@ function applyMom(mom, fromName) {
 }
 function renderMom() {
   const box = $('#momBox'); if (!box || !S.mom) return;
-  const m = S.mom, final = m.status === 'Final', host = isHostMe();
-  const locked = final;
+  const m = S.mom, final = m.status === 'Final', host = !!S.canEdit;
+  const locked = final || !S.canEdit;
   $('#pNotes').classList.toggle('locked', locked);
   $('#nAgenda').readOnly = locked;
   $$('#actList input, #actList textarea, #actList select, #actList button').forEach(x => x.disabled = locked);
   $('#bAddAct').disabled = locked; $('#bSaveNotes').disabled = locked;
+  $('#bAddAct').classList.toggle('hidden', !S.canEdit); $('#bSaveNotes').classList.toggle('hidden', !S.canEdit);
+  renderNotesBy();
   box.classList.toggle('final', final);
   if (!final) {
     box.innerHTML = `<div class="t1">Status MoM: Draft${m.version ? ' (revisi dari versi ' + m.version + ')' : ''}</div>
-      <div class="muted small" style="line-height:1.5">${host ? 'Setelah isi MoM disepakati, klik Finalisasi. Isi akan dikunci dan peserta diminta menandatangani.' : 'Host akan memfinalisasi MoM setelah isinya disepakati. Setelah itu tombol tanda tangan muncul di sini.'}</div>
+      <div class="muted small" style="line-height:1.5">${host ? 'Setelah isi MoM disepakati, klik Finalisasi. Isi akan dikunci dan peserta diminta menandatangani.' : 'MoM ditulis oleh PIC yang berwenang dan hanya bisa Anda baca. Setelah difinalisasi, tombol tanda tangan muncul di sini.'}</div>
       ${host ? '<button class="btn primary" type="button" id="bFinal">Finalisasi &amp; minta tanda tangan</button>' : ''}`;
     if (host) $('#bFinal').onclick = finalizeMom;
     return;
@@ -2066,9 +2076,9 @@ async function heartbeat() {
 }
 
 $('#bLeave').onclick = () => {
-  const host = isHostMe();
+  const host = !!S.canEdit;
   modal(`<h3>Keluar dari meeting?</h3>
-    <div class="muted">${host ? 'Anda host. Jika Anda keluar saja, peran host pindah ke peserta berikutnya. Notulen otomatis disimpan saat meeting diakhiri.' : 'Anda bisa bergabung lagi selama meeting masih berjalan.'}</div>
+    <div class="muted">${host ? 'Pilih <b>Keluar</b> kalau meeting masih dilanjutkan peserta lain. Pilih <b>Akhiri meeting untuk semua</b> kalau meeting sudah selesai: semua peserta dikeluarkan, notulen disimpan, dan room tidak bisa dimasuki lagi.' : 'Anda bisa bergabung lagi selama meeting masih berjalan.'}</div>
     ${host ? '<button class="btn danger block" type="button" id="mEnd">Akhiri meeting untuk semua</button>' : ''}
     <div class="row2"><button class="btn ghost" type="button" id="mCancel">Batal</button><button class="btn primary" type="button" id="mLeave">Keluar</button></div>`);
   $('#mCancel').onclick = closeModal;
@@ -2076,7 +2086,8 @@ $('#bLeave').onclick = () => {
   if (host) $('#mEnd').onclick = async () => {
     $('#mEnd').disabled = true; $('#mEnd').textContent = 'Mengakhiri…';
     await saveNotes(true);
-    try { await api('endMeeting', { room: S.room, attendId: S.attendId }); } catch (e) { toast('Gagal mengakhiri di server: ' + e.message); }
+    try { await api('endMeeting', { room: S.room, attendId: S.attendId }); }
+    catch (e) { toast('Gagal mengakhiri meeting: ' + e.message + '. Coba lagi.', 6000); $('#mEnd').disabled = false; $('#mEnd').textContent = 'Akhiri meeting untuk semua'; return; }
     broadcast({ t: 'end' }); await sleep(300); closeModal(); leaveRoom({ ended: true });
   };
 };
