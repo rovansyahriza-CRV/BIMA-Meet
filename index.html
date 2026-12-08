@@ -1382,7 +1382,8 @@ function refreshTiles() { refreshTile('me'); S.peers.forEach(P => refreshTile(P.
 
 // Deteksi pembicara: diberi jeda 0,7 detik supaya indikator tidak berkedip di sela kata
 const TALK_LEVEL = 0.04, TALK_HOLD = 700;
-let talkTick = 0, layoutMode = 'grid', lastOrderKey = '';
+let talkTick = 0, layoutMode = 'grid', lastOrderKey = '', talkMru = [], focusId = null;
+const TALK_SWITCH = 1500;   // pembicara di mode Fokus baru diganti setelah diam 1,5 detik
 function speakingLoop() {
   const now = Date.now();
   if (!S.me.meter && MD.realMic) S.me.meter = makeMeter(MD.audioTrack);
@@ -1395,7 +1396,14 @@ function speakingLoop() {
     if (on) talking.push(name);
   };
   set('me', !!(S.me.mic && S.me.lastTalk && now - S.me.lastTalk < TALK_HOLD), 'Anda');
-  S.peers.forEach(P => set(P.id, !!(P.state.mic && P.lastTalk && now - P.lastTalk < TALK_HOLD), P.name || 'Peserta'));
+  S.peers.forEach(P => {
+    const on = !!(P.state.mic && P.lastTalk && now - P.lastTalk < TALK_HOLD);
+    // urutan "paling baru mulai bicara": hanya dicatat saat seseorang MULAI bicara,
+    // jadi dua orang yang bicara bersamaan tidak saling bertukar posisi terus-menerus
+    if (on && !P.talkOn) { talkMru = [P.id].concat(talkMru.filter(id => id !== P.id)); P.talkStart = now; }
+    P.talkOn = on;
+    set(P.id, on, P.name || 'Peserta');
+  });
   // label "sedang bicara" (pembicara lain didahulukan)
   const others = talking.filter(n => n !== 'Anda'), list = others.concat(talking.includes('Anda') ? ['Anda'] : []);
   const txt = !list.length ? '' : (list.length <= 2 ? list.join(' & ') : list.slice(0, 2).join(', ') + ' +' + (list.length - 2)) + ' sedang bicara';
@@ -1404,13 +1412,22 @@ function speakingLoop() {
     el.classList.toggle('hidden', !txt);
     const sp = el.querySelector('span'); if (sp.textContent !== txt) sp.textContent = txt;
   });
-  if (++talkTick % 10 === 0) arrangeTiles();   // tiap 2 detik
+  if (++talkTick % 5 === 0) arrangeTiles();   // tiap 1 detik (hanya mengubah tampilan kalau urutan berubah)
 }
 // Urutan galeri: Anda selalu pertama, lalu peserta yang paling baru bicara.
 // Memakai CSS order (elemen video tidak dipindah, jadi tidak tersendat).
 function arrangeTiles() {
-  const peers = [...S.peers.values()].sort((a, b) => (b.lastTalk || 0) - (a.lastTalk || 0) || (a.joinedAt || '').localeCompare(b.joinedAt || ''));
-  const top = peers.find(P => P.lastTalk) || peers[0];
+  const now = Date.now(), rank = id => { const i = talkMru.indexOf(id); return i < 0 ? 1e6 : i; };
+  const peers = [...S.peers.values()].sort((a, b) => rank(a.id) - rank(b.id) || (a.joinedAt || '').localeCompare(b.joinedAt || ''));
+  // Mode Fokus: pertahankan pembicara yang sedang tampil selama ia masih bicara;
+  // ganti hanya kalau ia diam > 1,5 detik, ke orang yang sedang bicara (yang mulai paling awal)
+  let top = S.peers.get(focusId);
+  const stillTalking = top && top.lastTalk && now - top.lastTalk < TALK_SWITCH;
+  if (!stillTalking) {
+    const speaking = peers.filter(P => P.talkOn).sort((a, b) => (a.talkStart || 0) - (b.talkStart || 0));
+    top = speaking[0] || top || peers.find(P => P.lastTalk) || peers[0];
+  }
+  focusId = top ? top.id : null;
   const key = layoutMode + '|' + peers.map(P => P.id).join(',') + '|' + (top ? top.id : '');
   if (key === lastOrderKey) return;
   lastOrderKey = key;
