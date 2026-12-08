@@ -204,6 +204,20 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
 .ctl.leave{background:var(--red);border-color:var(--red);color:#fff}
 .ctl.mob{display:none}
 
+/* indikator pembicara */
+.talk{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#14361F;color:#4ADE80;font-size:13px;font-weight:600;max-width:min(520px,60vw);overflow:hidden}
+.talk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.talk svg{animation:talkPulse 1s ease-in-out infinite}
+@keyframes talkPulse{0%,100%{opacity:1}50%{opacity:.45}}
+.talk-float{display:none!important}
+#room.fs .talk-float:not(.hidden){display:inline-flex!important;position:fixed;top:16px;left:16px;z-index:47;background:rgba(20,54,31,.88);backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.tile.speaking .nm{background:rgba(22,101,52,.85)}
+.grid.speaker-mode{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.grid.speaker-mode .tile.top{grid-column:1/-1;aspect-ratio:auto;height:min(58vh,560px)}
+.grid.speaker-mode .tile.top .avatar{width:140px;height:140px;font-size:46px}
+.grid.speaker-mode .tile.top video{object-fit:contain}
+@media (max-width:900px){.talk{max-width:100%}.grid.speaker-mode .tile.top{height:42vh}}
+
 /* layar penuh presentasi: tombol mengambang */
 .fs-only{display:none!important}
 #room.fs .fs-only{display:inline-flex!important}
@@ -360,6 +374,11 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
           <button id="vGallery" class="pill2" type="button">Galeri peserta</button>
           <button id="vStage" class="pill2 on" type="button">Presentasi</button>
         </div>
+        <div id="layoutBtns" style="display:flex;gap:8px">
+          <button id="lGrid" class="pill2 on" type="button">Galeri</button>
+          <button id="lSpeaker" class="pill2" type="button">Fokus pembicara</button>
+        </div>
+        <div id="talkLabel" class="talk hidden" aria-live="polite"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg><span></span></div>
         <div class="grow"></div>
         <div class="muted small" id="camInfo"></div>
       </div>
@@ -438,6 +457,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
     </aside>
   </div>
 
+  <div id="talkFloat" class="talk talk-float hidden" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg><span></span></div>
   <footer class="controls">
     <button class="ctl" id="bMic" type="button"></button>
     <button class="ctl" id="bCam" type="button"></button>
@@ -1205,7 +1225,22 @@ function watchIce(P, pc) {
 }
 function attachRemote(P) {
   P.audio.srcObject = P.stream; P.audio.play().catch(() => {});
-  const at = P.stream.getAudioTracks()[0]; P.level = at ? makeMeter(at) : null;
+  const at = P.stream.getAudioTracks()[0];
+  const meter = at ? makeMeter(at) : () => 0;
+  // Level suara peserta lain: utamakan statistik RTP (audioLevel), lebih andal daripada WebAudio untuk stream jarak jauh
+  P.level = () => {
+    try {
+      const pc = P.call && P.call.peerConnection;
+      const rc = pc && pc.getReceivers().find(r => r.track && r.track.kind === 'audio');
+      if (rc && rc.getSynchronizationSources) {
+        const src = rc.getSynchronizationSources();
+        if (src.length && typeof src[0].audioLevel === 'number') {
+          return src[0].audioLevel * 1.4;
+        }
+      }
+    } catch (_) {}
+    return meter();
+  };
   refreshTile(P.id); renderHeader(); updateStage();
 }
 function removePeer(id, silent) {
@@ -1345,15 +1380,58 @@ function refreshTile(id) {
 }
 function refreshTiles() { refreshTile('me'); S.peers.forEach(P => refreshTile(P.id)); }
 
+// Deteksi pembicara: diberi jeda 0,7 detik supaya indikator tidak berkedip di sela kata
+const TALK_LEVEL = 0.04, TALK_HOLD = 700;
+let talkTick = 0, layoutMode = 'grid', lastOrderKey = '';
 function speakingLoop() {
-  const set = (id, on) => {
+  const now = Date.now();
+  if (!S.me.meter && MD.realMic) S.me.meter = makeMeter(MD.audioTrack);
+  if (S.me.mic && S.me.meter && S.me.meter() > TALK_LEVEL) S.me.lastTalk = now;
+  S.peers.forEach(P => { if (P.state.mic && P.level && P.level() > TALK_LEVEL) P.lastTalk = now; });
+  const talking = [];
+  const set = (id, on, name) => {
     const t = document.getElementById('tile-' + id); if (t) t.classList.toggle('speaking', on);
     const c = document.getElementById('chip-' + id); if (c) c.classList.toggle('speaking', on);
+    if (on) talking.push(name);
   };
-  if (!S.me.meter && MD.realMic) S.me.meter = makeMeter(MD.audioTrack);
-  set('me', !!(S.me.mic && S.me.meter && S.me.meter() > 0.04));
-  S.peers.forEach(P => set(P.id, !!(P.state.mic && P.level && P.level() > 0.04)));
+  set('me', !!(S.me.mic && S.me.lastTalk && now - S.me.lastTalk < TALK_HOLD), 'Anda');
+  S.peers.forEach(P => set(P.id, !!(P.state.mic && P.lastTalk && now - P.lastTalk < TALK_HOLD), P.name || 'Peserta'));
+  // label "sedang bicara" (pembicara lain didahulukan)
+  const others = talking.filter(n => n !== 'Anda'), list = others.concat(talking.includes('Anda') ? ['Anda'] : []);
+  const txt = !list.length ? '' : (list.length <= 2 ? list.join(' & ') : list.slice(0, 2).join(', ') + ' +' + (list.length - 2)) + ' sedang bicara';
+  ['#talkLabel', '#talkFloat'].forEach(sel => {
+    const el = $(sel); if (!el) return;
+    el.classList.toggle('hidden', !txt);
+    const sp = el.querySelector('span'); if (sp.textContent !== txt) sp.textContent = txt;
+  });
+  if (++talkTick % 10 === 0) arrangeTiles();   // tiap 2 detik
 }
+// Urutan galeri: Anda selalu pertama, lalu peserta yang paling baru bicara.
+// Memakai CSS order (elemen video tidak dipindah, jadi tidak tersendat).
+function arrangeTiles() {
+  const peers = [...S.peers.values()].sort((a, b) => (b.lastTalk || 0) - (a.lastTalk || 0) || (a.joinedAt || '').localeCompare(b.joinedAt || ''));
+  const top = peers.find(P => P.lastTalk) || peers[0];
+  const key = layoutMode + '|' + peers.map(P => P.id).join(',') + '|' + (top ? top.id : '');
+  if (key === lastOrderKey) return;
+  lastOrderKey = key;
+  const grid = $('#grid');
+  grid.classList.toggle('speaker-mode', layoutMode === 'speaker' && !!top);
+  $$('#grid .tile').forEach(t => t.classList.remove('top'));
+  const me = document.getElementById('tile-me'); if (me) me.style.order = layoutMode === 'speaker' && top ? 1 : 0;
+  peers.forEach((P, i) => {
+    const t = document.getElementById('tile-' + P.id); if (!t) return;
+    const isTop = layoutMode === 'speaker' && P === top;
+    t.style.order = isTop ? -1 : i + 2;
+    t.classList.toggle('top', isTop);
+  });
+}
+function setLayout(m) {
+  layoutMode = m; lastOrderKey = '';
+  $('#lGrid').classList.toggle('on', m === 'grid'); $('#lSpeaker').classList.toggle('on', m === 'speaker');
+  arrangeTiles();
+}
+$('#lGrid').onclick = () => setLayout('grid');
+$('#lSpeaker').onclick = () => setLayout('speaker');
 
 /* =====================================================================
    RENDER UMUM
@@ -1643,6 +1721,7 @@ function updateStage() {
   $('#viewBtns').classList.toggle('hidden', !pid);
   $('#vGallery').classList.toggle('on', !stage); $('#vStage').classList.toggle('on', stage);
   $('#grid').classList.toggle('hidden', stage); $('#stage').classList.toggle('hidden', !stage);
+  $('#layoutBtns').classList.toggle('hidden', stage);
   if (!stage) { $('#stageVideo').srcObject = null; exitFs(); return; }
 
   const me = pid === 'me', P = me ? null : S.peers.get(pid);

@@ -111,6 +111,7 @@ PEER_SERVER: { host: 'peer.domainanda.co.id', port: 443, path: '/', secure: true
 |---|---|
 | Mic / Kamera | Kamera mati secara default. Maksimal 4 kamera menyala bersamaan. |
 | Share layar | Mode dokumen (5 fps), tajam untuk slide, gambar, dan Excel. Hanya satu presenter dalam satu waktu. Hanya di laptop/PC. |
+| Indikator pembicara | Label hijau **"🎙 Nama sedang bicara"** di atas galeri (dan mengambang di pojok kiri atas saat layar penuh), garis hijau di kotak pembicara, dan urutan galeri otomatis: peserta yang baru bicara pindah ke depan. Tombol **Fokus pembicara** membuat kotak pembicara aktif tampil besar. |
 | Layar penuh | Saat ada presentasi (share layar atau Slide Sinkron), klik **Layar penuh**, tekan **F**, atau klik dua kali pada layar presentasi. Tombol mic, kamera, share, slide, tangan, chat, dan keluar mengambang di bawah, sedangkan navigasi slide di atas. Keduanya otomatis tersembunyi setelah 3 detik dan muncul lagi saat mouse digerakkan atau layar disentuh. Keluar dengan **Esc** atau tombol keluar layar penuh. |
 | Slide Sinkron | Simpan PPT sebagai PDF lalu pilih file-nya. File dikirim sekali, setelah itu hanya nomor slide yang dikirim. Navigasi pakai tombol atau panah ← →. |
 | Chat | Pesan ke semua peserta. Peserta yang baru masuk menerima 50 pesan terakhir. |
