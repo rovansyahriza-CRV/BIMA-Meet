@@ -39,7 +39,7 @@ const STATUS_ITEM = ['Open', 'On Progress', 'Closed', 'Info'];
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
-  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan', 'Hak MoM'],
+  Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan', 'Hak MoM', 'Akses Notulen'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
   Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Target Date', 'Remarks', 'Disimpan Pada', 'Lampiran'],
   Lampiran:   ['ID File', 'Kode Room', 'Nama File', 'Ukuran (KB)', 'Lebar', 'Tinggi', 'Diunggah Oleh', 'Waktu'],
@@ -50,7 +50,7 @@ const HEAD = {
 // Kolom (0-based) yang sering dipakai
 const M = { CODE: 0, TITLE: 1, HOST: 2, HOSTID: 3, SCHED: 4, DUR: 5, AGENDA: 6, MAX: 7, STATUS: 8, CREATED: 9, STARTED: 10, ENDED: 11 };
 const JOINABLE = { 'Terjadwal': true, 'Aktif': true };
-const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8, JAB: 9, EDIT: 10 };
+const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEEN: 8, JAB: 9, EDIT: 10, TEMP: 11 };
 const N = { CODE: 0, TITLE: 1, DATE: 2, AGENDA: 3, NOTES: 4, BY: 5, AT: 6, STATUS: 7, VER: 8, HASH: 9, FBY: 10, FAT: 11 };
 const T = { CODE: 0, ROOM: 1, TITLE: 2, KID: 3, NAME: 4, JAB: 5, AT: 6, HASH: 7, VER: 8 };
 
@@ -160,6 +160,7 @@ const ACTIONS = {
   setPhoto: setPhoto_,
   endMeeting: endMeeting_,
   uploadImage: uploadImage_,
+  grantNotes: grantNotes_,
   getImages: getImages_
 };
 // Aksi yang tidak perlu mengantre kunci script (tidak mengubah data sheet yang dibaca bersamaan)
@@ -177,7 +178,7 @@ function imgRoot_() {
 
 function uploadImage_(r) {
   const a = findAttend_(r.attendId);
-  requireEditor_(a);
+  requireNotes_(a);
   const room = String(a.row[H.CODE]);
   const m = /^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(r.data || ''));
   if (!m) throw new Error('Format gambar tidak valid');
@@ -402,7 +403,7 @@ function attendance_(r) {
 
 function saveNotes_(r) {
   const a = findAttend_(r.attendId);
-  requireEditor_(a);
+  requireNotes_(a);
   const m = findMeeting_(a.row[H.CODE], true);
   const cur = findNotulen_(m.code);
   if (cur && cur.row[N.STATUS] === 'Final') {
@@ -713,6 +714,29 @@ function endMeeting_(r) {
 /* ============ HELPER ============ */
 
 // Hak menulis MoM & mengakhiri meeting: pembuat meeting atau karyawan dengan PIC MEET/ALL
+// Akses notulen sementara (diberi PIC/host): boleh mengisi & impor notulen, tidak boleh finalisasi/akhiri meeting
+function requireNotes_(a) {
+  const t = a.row[H.TEMP];
+  if (t === true || String(t).toUpperCase() === 'TRUE') return;
+  requireEditor_(a);
+}
+
+function grantNotes_(r) {
+  const a = findAttend_(r.attendId);
+  requireEditor_(a);
+  const room = norm_(a.row[H.CODE]), kid = String(r.kid || ''), on = !!r.on;
+  if (!kid) throw new Error('Peserta tidak valid');
+  const sh = sheet_(SH.HADIR);
+  if (!sh.getRange(1, H.TEMP + 1).getValue()) sh.getRange(1, H.TEMP + 1).setValue(HEAD.Kehadiran[H.TEMP]).setFontWeight('bold').setBackground('#E95225').setFontColor('#FFFFFF');
+  const vals = sh.getDataRange().getValues();
+  let n = 0;
+  for (let i = 1; i < vals.length; i++) {
+    if (norm_(vals[i][H.CODE]) === room && String(vals[i][H.KID]) === kid && !vals[i][H.OUT]) { sh.getRange(i + 1, H.TEMP + 1).setValue(on ? true : ''); n++; }
+  }
+  if (!n) throw new Error('Peserta tidak sedang berada di meeting ini');
+  return { ok: true, on: on };
+}
+
 function requireEditor_(a) {
   const v = a.row[H.EDIT];
   if (!(v === true || String(v).toUpperCase() === 'TRUE')) {
