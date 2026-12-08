@@ -564,7 +564,7 @@ function cleanItems_(list) {
     });
 }
 
-/* ---------- TURN server: ambil kredensial dari Metered, disimpan di cache 6 jam ---------- */
+/* ---------- TURN server: Cloudflare (utama, jika diisi) atau Metered (cadangan) ---------- */
 function turnCfg_() {
   const p = PropertiesService.getScriptProperties();
   return {
@@ -580,7 +580,37 @@ function saveTurnProps_() {
   if (CFG.TURN_API_URL) p.setProperty('TURN_API_URL', CFG.TURN_API_URL);
 }
 
+// Cloudflare Realtime TURN: kredensial sementara (24 jam) dari API, di-cache 6 jam.
+// Isi Script Properties: CF_TURN_KEY_ID dan CF_TURN_TOKEN (jangan ditulis di kode).
+function cloudflareIce_(fresh) {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('CF_TURN_KEY_ID'), tok = p.getProperty('CF_TURN_TOKEN');
+  if (!id || !tok) return null;
+  const cache = CacheService.getScriptCache();
+  if (!fresh) { const hit = cache.get('ice_cf'); if (hit) return JSON.parse(hit); }
+  try {
+    const res = UrlFetchApp.fetch('https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(id.trim()) + '/credentials/generate-ice-servers', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + tok.trim() }, payload: JSON.stringify({ ttl: 86400 })
+    });
+    const code = res.getResponseCode();
+    if (code !== 200 && code !== 201) { Logger.log('Cloudflare TURN HTTP ' + code + ': ' + res.getContentText().slice(0, 300)); return null; }
+    const body = JSON.parse(res.getContentText());
+    let list = Array.isArray(body.iceServers) ? body.iceServers : (body.iceServers ? [body.iceServers] : []);
+    // browser memblokir port 53, buang alamat itu
+    list = list.map(function (x) {
+      const urls = (Array.isArray(x.urls) ? x.urls : [x.urls]).filter(function (u) { return u && !/:53(\?|$)/.test(u); });
+      const o = { urls: urls }; if (x.username) { o.username = x.username; o.credential = x.credential; } return o;
+    }).filter(function (x) { return x.urls.length; });
+    if (!list.length) return null;
+    cache.put('ice_cf', JSON.stringify(list), 21600);
+    return list;
+  } catch (e) { Logger.log('Cloudflare TURN error: ' + e); return null; }
+}
+
 function iceServers_() {
+  const cf = cloudflareIce_();
+  if (cf) return cf;
   const tc = turnCfg_();
   if (tc.user && tc.pass) {
     const u = tc.user, c = tc.pass;
@@ -609,7 +639,9 @@ function iceServers_() {
 // Jalankan manual dari editor untuk mengecek TURN sudah benar
 function testTurn() {
   saveTurnProps_();
-  CacheService.getScriptCache().remove('ice_servers');
+  CacheService.getScriptCache().removeAll(['ice_servers', 'ice_cf']);
+  const cf = cloudflareIce_(true);
+  Logger.log(cf ? 'Memakai Cloudflare TURN' : 'Cloudflare TURN belum diisi / gagal, memakai Metered');
   const list = iceServers_();
   Logger.log(list.length ? ('OK, ' + list.length + ' server TURN/STUN diterima: ' + list.map(function (x) { return x.urls; }).join(', ')) : 'GAGAL: isi TURN_USERNAME + TURN_PASSWORD (atau TURN_API_URL) di CFG');
 }

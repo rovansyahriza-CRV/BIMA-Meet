@@ -50,6 +50,16 @@ HTTPS dari GitHub Pages wajib ada, karena kamera dan mikrofon hanya bisa dipakai
 
 ## 4. (Wajib) Pasang TURN server
 
+**Pilihan utama: Cloudflare Realtime TURN** (gratis 1.000 GB/bulan, server global).
+1. Di dash.cloudflare.com buka **Realtime → TURN Server → Create**, beri nama (mis. BIMA Meet).
+2. Salin **Turn Token ID** dan **API Token**.
+3. Di Apps Script buka **Setelan proyek (ikon gerigi) → Properti skrip → Tambahkan properti skrip**: `CF_TURN_KEY_ID` = Turn Token ID, `CF_TURN_TOKEN` = API Token. Jangan tulis di kode.
+4. Jalankan **`testTurn`**. Log harus menampilkan `Memakai Cloudflare TURN` dan `OK, ...`.
+
+Kalau properti Cloudflare kosong atau gagal, aplikasi otomatis memakai Metered di bawah ini sebagai cadangan.
+
+**Cadangan: Metered**
+
 Tanpa TURN, peserta yang berada di jaringan berbeda (WiFi kantor dengan data seluler, beda provider, jaringan kantor yang ketat) sering **tidak bisa tersambung**. Gejalanya, kotak peserta tertahan di "Menyambung…" atau "Gagal tersambung".
 
 1. Daftar gratis di **https://dashboard.metered.ca/signup** (gratis 20 GB per bulan, tanpa kartu kredit) dan beri nama app, misalnya `bimameet`.
