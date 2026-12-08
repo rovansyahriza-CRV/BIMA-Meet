@@ -745,7 +745,7 @@ function buildLocalStream() {
 const S = {
   inRoom: false, left: false, peer: null, room: '', title: '', host: '', name: '', pin: '',
   attendId: '', joinedAt: '', startedAt: '', max: 15,
-  me: { mic: true, cam: false, share: false, slides: false, hand: false },
+  me: { mic: false, cam: false, share: false, slides: false, hand: false },
   peers: new Map(), chats: [], unread: 0, tab: 'chat',
   notes: { agenda: '', items: [], by: '', ts: 0 },
   slides: null, view: 'gallery', lastPresenter: null, timers: [], gotHistory: false,
@@ -841,7 +841,7 @@ function renderPreview() {
   const emp = (typeof pickJoin !== 'undefined') && ($('#tabCreate').classList.contains('active') ? pickCreate.get() : pickJoin.get());
   const nm = emp ? emp.nama : '?';
   $('#pvInit').textContent = emp ? initials(nm) : '?'; $('#pvInit').style.background = colorFor(nm);
-  $('#pvMicState').textContent = !MD.realMic ? 'Mikrofon tidak tersedia' : (mic ? 'Bicara untuk tes' : 'Mikrofon dimatikan');
+  $('#pvMicState').textContent = !MD.realMic ? 'Mikrofon tidak tersedia' : (mic ? 'Bicara untuk tes' : 'Mic mati · klik Mic untuk tes suara');
 }
 function lobbyLoop() {
   if (S.inRoom) return;
