@@ -58,6 +58,11 @@ HTTPS dari GitHub Pages wajib ada, karena kamera dan mikrofon hanya bisa dipakai
 
 Kalau properti Cloudflare kosong atau gagal, aplikasi otomatis memakai Metered di bawah ini sebagai cadangan.
 
+**Alternatif tanpa kartu: ExpressTURN** (gratis 1 TB/bulan, kredensial tetap).
+1. Daftar di expressturn.com, salin **username**, **password**, dan alamat server dari dashboard.
+2. Di Script Properties isi `TURN_USERNAME`, `TURN_PASSWORD`, dan `TURN_URLS` berisi daftar alamat dipisah koma, misalnya `turn:relay1.expressturn.com:3478?transport=udp,turn:relay1.expressturn.com:3478?transport=tcp,turns:relay1.expressturn.com:443?transport=tcp` (pakai alamat yang tertera di dashboardmu).
+3. Jalankan **`testTurn`**.
+
 **Cadangan: Metered**
 
 Tanpa TURN, peserta yang berada di jaringan berbeda (WiFi kantor dengan data seluler, beda provider, jaringan kantor yang ketat) sering **tidak bisa tersambung**. Gejalanya, kotak peserta tertahan di "Menyambung…" atau "Gagal tersambung".

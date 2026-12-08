@@ -564,7 +564,7 @@ function cleanItems_(list) {
     });
 }
 
-/* ---------- TURN server: Cloudflare (utama, jika diisi) atau Metered (cadangan) ---------- */
+/* ---------- TURN server: Cloudflare (jika diisi), penyedia lain via TURN_URLS, atau Metered ---------- */
 function turnCfg_() {
   const p = PropertiesService.getScriptProperties();
   return {
@@ -612,6 +612,14 @@ function iceServers_() {
   const cf = cloudflareIce_();
   if (cf) return cf;
   const tc = turnCfg_();
+  // Penyedia lain (mis. ExpressTURN): isi Script Properties TURN_URLS (dipisah koma),
+  // contoh: turn:relay1.expressturn.com:3478?transport=udp,turn:relay1.expressturn.com:3478?transport=tcp,turns:relay1.expressturn.com:443?transport=tcp
+  const custom = String(PropertiesService.getScriptProperties().getProperty('TURN_URLS') || '')
+    .split(',').map(function (x) { return x.trim(); }).filter(function (x) { return /^turns?:/.test(x); });
+  if (tc.user && tc.pass && custom.length) {
+    const stun = custom[0].replace(/^turns?:([^:?]+).*$/, 'stun:$1:3478');
+    return [{ urls: stun }, { urls: custom, username: tc.user, credential: tc.pass }];
+  }
   if (tc.user && tc.pass) {
     const u = tc.user, c = tc.pass;
     return [
