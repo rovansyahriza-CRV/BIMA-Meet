@@ -41,7 +41,7 @@ const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
   Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan', 'Hak MoM'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
-  Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Remarks', 'Disimpan Pada'],
+  Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Target Date', 'Remarks', 'Disimpan Pada'],
   Profil:     ['ID Karyawan', 'Nama', 'Foto', 'Diubah'],
   TandaTangan: ['Kode Verifikasi', 'Kode Room', 'Judul', 'ID Karyawan', 'Nama', 'Jabatan', 'Waktu', 'MoM Hash', 'Versi']
 };
@@ -53,11 +53,14 @@ const H = { ID: 0, CODE: 1, KID: 2, NAME: 3, PEER: 4, IN: 5, OUT: 6, DUR: 7, SEE
 const N = { CODE: 0, TITLE: 1, DATE: 2, AGENDA: 3, NOTES: 4, BY: 5, AT: 6, STATUS: 7, VER: 8, HASH: 9, FBY: 10, FAT: 11 };
 const T = { CODE: 0, ROOM: 1, TITLE: 2, KID: 3, NAME: 4, JAB: 5, AT: 6, HASH: 7, VER: 8 };
 
+let migratedItems_ = false;
+
 /* ============ SETUP ============ */
 
 function setup() {
   saveTurnProps_();
   migrateMeetingSheet_();
+  migrateItemsSheet_();
   Object.keys(HEAD).forEach(function (name) {
     const sh = sheet_(name);
     // pastikan baris judul sesuai versi terbaru
@@ -83,7 +86,17 @@ function migrateMeetingSheet_() {
   if (rows.length) sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
 }
 
+// Sisipkan kolom Target Date (sebelum Remarks) di sheet Pembahasan versi lama
+function migrateItemsSheet_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SH.ITEMS);
+  if (!sh || String(sh.getRange(1, 6).getValue()) !== 'Remarks') return;
+  sh.insertColumnBefore(6);
+  sh.getRange(1, 1, 1, HEAD.Pembahasan.length).setValues([HEAD.Pembahasan])
+    .setFontWeight('bold').setBackground('#E95225').setFontColor('#FFFFFF');
+}
+
 function sheet_(name) {
+  if (name === SH.ITEMS && !migratedItems_) { migratedItems_ = true; migrateItemsSheet_(); }
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(name);
   if (!sh) {
@@ -363,7 +376,7 @@ function writeNotes_(m, r, by) {
     if (norm_(iVals[i][0]) === norm_(m.code)) iSh.deleteRow(i + 1);
   }
   const items = cleanItems_(r.items).map(function (x, i) {
-    return [m.code, i + 1, x.topic, x.pic, x.status, x.remarks, now];
+    return [m.code, i + 1, x.topic, x.pic, x.status, x.target, x.remarks, now];
   });
   if (items.length) iSh.getRange(iSh.getLastRow() + 1, 1, items.length, items[0].length).setValues(items);
 
@@ -455,7 +468,7 @@ function momState_(code) {
   const items = sheet_(SH.ITEMS).getDataRange().getValues().slice(1)
     .filter(function (x) { return norm_(x[0]) === norm_(code); })
     .sort(function (a, b) { return Number(a[1]) - Number(b[1]); })
-    .map(function (x) { return { topic: String(x[2] || ''), pic: String(x[3] || ''), status: String(x[4] || 'Open'), remarks: String(x[5] || '') }; });
+    .map(function (x) { return { topic: String(x[2] || ''), pic: String(x[3] || ''), status: String(x[4] || 'Open'), target: dateStr_(x[5]), remarks: String(x[6] || '') }; });
   const sigs = sheet_(SH.SIGN).getDataRange().getValues().slice(1)
     .filter(function (x) { return norm_(x[T.ROOM]) === norm_(code) && row[N.HASH] && x[T.HASH] === row[N.HASH]; })
     .map(function (x) { return { code: x[T.CODE], karyawanId: x[T.KID], name: x[T.NAME], jabatan: x[T.JAB], signedAt: iso_(x[T.AT]) }; });
@@ -471,8 +484,14 @@ function momContent_(m, r) {
   return {
     room: m.code, title: m.title,
     agenda: clean_(r.agenda, 5000),
-    items: cleanItems_(r.items).map(function (x) { return [x.topic, x.pic, x.status, x.remarks]; })
+    items: cleanItems_(r.items).map(function (x) { return [x.topic, x.pic, x.status, x.target, x.remarks]; })
   };
+}
+
+// Target Date: simpan YYYY-MM-DD (atau teks bebas pendek)
+function dateStr_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return clean_(v, 40);
 }
 
 function cleanItems_(list) {
@@ -480,7 +499,7 @@ function cleanItems_(list) {
     .filter(function (x) { return x && clean_(x.topic, 1000); })
     .map(function (x) {
       const st = STATUS_ITEM.indexOf(String(x.status)) >= 0 ? String(x.status) : 'Open';
-      return { topic: clean_(x.topic, 1000), pic: clean_(x.pic, 80), status: st, remarks: clean_(x.remarks, 1000) };
+      return { topic: clean_(x.topic, 1000), pic: clean_(x.pic, 80), status: st, target: dateStr_(x.target), remarks: clean_(x.remarks, 1000) };
     });
 }
 

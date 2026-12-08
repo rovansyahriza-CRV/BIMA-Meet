@@ -193,6 +193,7 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .act .no{width:26px;height:26px;border-radius:7px;background:var(--btn);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
 .act textarea.ai{resize:vertical;min-height:38px;line-height:1.4;font-family:inherit}
 .act select.ai{flex:0 0 120px;cursor:pointer}
+.act .tgt{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:12px;color:var(--mut)}.act .tgt input{color-scheme:dark}
 .act select.ai.st-Open{color:#FCA5A5}.act select.ai.st-On{color:#FCD34D}.act select.ai.st-Closed{color:#86EFAC}.act select.ai.st-Info{color:#93C5FD}
 .icon-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line2);background:transparent;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .pfoot{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
@@ -231,7 +232,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
 .mv-paper th{background:#2F3136;color:#fff;text-align:left;padding:8px;border-bottom:3px solid #E95225}
 .mv-paper td{padding:8px;border:1px solid #D4D4D8;vertical-align:top}
 .mv-paper tr:nth-child(even) td{background:#F4F4F5}
-.mv-paper td.no{text-align:center;width:40px}
+.mv-paper td.no{text-align:center;width:40px}.mv-paper td.tg{white-space:nowrap}
 .mv-paper .st{display:inline-block;padding:2px 8px;border-radius:5px;font-weight:700;font-size:12px}
 .mv-paper .st-Open{background:#FDE7E1;color:#B83C16}.mv-paper .st-On{background:#FFF4D6;color:#8A5A00}.mv-paper .st-Closed{background:#E1F5E8;color:#1E7A3E}.mv-paper .st-Info{background:#E1ECFA;color:#1E4E8C}
 .mv-paper .mv-agenda{white-space:pre-wrap}
@@ -1927,7 +1928,9 @@ function renderNotesBy() {
 }
 const ITEM_STATUS = ['Open', 'On Progress', 'Closed', 'Info'];
 const cleanItemsArr = arr => (Array.isArray(arr) ? arr : []).slice(0, 100).map(x => ({
-  topic: String(x.topic || ''), pic: String(x.pic || ''), status: ITEM_STATUS.includes(x.status) ? x.status : 'Open', remarks: String(x.remarks || '') }));
+  topic: String(x.topic || ''), pic: String(x.pic || ''), status: ITEM_STATUS.includes(x.status) ? x.status : 'Open', target: String(x.target || '').slice(0, 40), remarks: String(x.remarks || '') }));
+const isoDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+const fmtTarget = v => { if (!v) return ''; if (!isoDate(v)) return v; const d = new Date(v + 'T00:00:00'); return isNaN(d) ? v : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }); };
 function applyNotes(n) {
   S.notes = { agenda: String(n.agenda || ''), items: cleanItemsArr(n.items), by: String(n.by || ''), ts: Number(n.ts) || 0 };
   if (document.activeElement !== $('#nAgenda')) $('#nAgenda').value = S.notes.agenda;
@@ -1942,7 +1945,8 @@ function renderActions() {
         <button class="icon-btn" type="button" data-del="${i}" aria-label="Hapus topik ${i + 1}">${IC.trash}</button></div>
       <div class="r"><input class="ai" data-i="${i}" data-f="pic" value="${esc(x.pic)}" placeholder="PIC" aria-label="PIC topik ${i + 1}">
         <select class="ai st-${x.status.split(' ')[0]}" data-i="${i}" data-f="status" aria-label="Status topik ${i + 1}">${ITEM_STATUS.map(o => `<option${o === x.status ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
-      <div class="r"><textarea class="ai" rows="1" data-i="${i}" data-f="remarks" placeholder="Remarks (keterangan, tanggal target, dll.)" aria-label="Remarks topik ${i + 1}">${esc(x.remarks)}</textarea></div>
+      <div class="r"><label class="tgt" title="Target Date"><span>Target</span><input class="ai" type="${!x.target || isoDate(x.target) ? 'date' : 'text'}" data-i="${i}" data-f="target" value="${esc(x.target)}" placeholder="Target date" aria-label="Target date topik ${i + 1}"></label></div>
+      <div class="r"><textarea class="ai" rows="1" data-i="${i}" data-f="remarks" placeholder="Remarks (keterangan)" aria-label="Remarks topik ${i + 1}">${esc(x.remarks)}</textarea></div>
     </div>`).join('') : '<div class="muted small">Belum ada topik bahasan.</div>';
 }
 $('#nAgenda').oninput = e => { S.notes.agenda = e.target.value; notesChanged(); };
@@ -1961,7 +1965,7 @@ $('#actList').addEventListener('click', e => {
 });
 $('#bAddAct').onclick = () => {
   if (momFinal() || !S.canEdit) return;
-  S.notes.items.push({ topic: '', pic: '', status: 'Open', remarks: '' }); renderActions(); notesChanged();
+  S.notes.items.push({ topic: '', pic: '', status: 'Open', target: '', remarks: '' }); renderActions(); notesChanged();
   const ins = $$('#actList textarea[data-f="topic"]'); if (ins.length) ins[ins.length - 1].focus();
 };
 async function saveNotes(quiet) {
@@ -2136,7 +2140,7 @@ function renderMomView() {
   const own = S.momShow.owner && !v.classList.contains('big') && window.innerWidth > 900;
   v.style.right = own ? Math.ceil($('#panel').getBoundingClientRect().width) + 'px' : '';
   v.style.top = own ? Math.ceil(document.querySelector('#room .topbar').getBoundingClientRect().height) + 'px' : '';
-  const final = momFinal(), n = S.notes, items = (n.items || []).filter(x => (x.topic || '').trim() || x.pic || x.remarks);
+  const final = momFinal(), n = S.notes, items = (n.items || []).filter(x => (x.topic || '').trim() || x.pic || x.remarks || x.target);
   $('#mvTitle').textContent = 'Review Notulen · ' + S.title;
   $('#mvSub').textContent = (S.momShow.owner ? 'Anda menampilkan notulen ke semua peserta · edit di panel kanan, perubahan langsung terlihat' : 'Dibagikan oleh ' + S.momShow.by + ' · ter-update otomatis saat notulen diedit');
   $('#mvClose').textContent = S.momShow.owner ? 'Hentikan tampilan' : 'Tutup';
@@ -2146,8 +2150,8 @@ function renderMomView() {
     <div class="mv-meta"><span>Subjek</span><b>${esc(S.title)}</b><span>Hari / Tanggal</span><span>${esc(fmtDate(S.startedAt))}</span><span>Kode room</span><span>${esc(S.room)}</span><span>Host</span><span>${esc(nameOf(hostId()))}</span></div>
     <h3>Agenda</h3><div class="mv-agenda">${esc((n.agenda || '').trim() || '-')}</div>
     <h3>Hasil Pembahasan</h3>
-    <table><thead><tr><th style="text-align:center">No.</th><th>Topik Bahasan</th><th>PIC</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
-    ${items.length ? items.map((x, i) => `<tr><td class="no">${i + 1}</td><td>${esc(x.topic)}</td><td>${esc(x.pic || '-')}</td><td><span class="st st-${esc(x.status.split(' ')[0])}">${esc(x.status)}</span></td><td>${esc(x.remarks || '-')}</td></tr>`).join('') : '<tr><td colspan="5" style="color:#6B6B6B">Belum ada topik bahasan.</td></tr>'}
+    <table><thead><tr><th style="text-align:center">No.</th><th>Topik Bahasan</th><th>PIC</th><th>Status</th><th>Target Date</th><th>Remarks</th></tr></thead><tbody>
+    ${items.length ? items.map((x, i) => `<tr><td class="no">${i + 1}</td><td>${esc(x.topic)}</td><td>${esc(x.pic || '-')}</td><td><span class="st st-${esc(x.status.split(' ')[0])}">${esc(x.status)}</span></td><td class="tg">${esc(fmtTarget(x.target) || '-')}</td><td>${esc(x.remarks || '-')}</td></tr>`).join('') : '<tr><td colspan="6" style="color:#6B6B6B">Belum ada topik bahasan.</td></tr>'}
     </tbody></table>`;
   if (html !== lastMvHtml) { $('#mvPaper').innerHTML = html; lastMvHtml = html; }
 }
@@ -2159,15 +2163,15 @@ async function downloadMomTemplate() {
   try {
     await ensureXlsx();
     const aoa = [['MINUTES OF MEETING — Template BIMA Meet'], ['Agenda', '1. Progres pekerjaan\n2. Kebutuhan material\n3. Kendala & tindak lanjut'], [],
-      ['No.', 'Topik Bahasan', 'PIC', 'Status', 'Remarks'],
-      [1, 'Contoh: Progres pekerjaan pondasi', 'Nama PIC', 'Closed', 'Selesai sesuai jadwal'],
-      [2, 'Contoh: Pengiriman material', 'Nama PIC', 'On Progress', 'Target: tanggal …'],
-      [3, 'Contoh: Kebutuhan minggu depan', 'Nama PIC', 'Open', ''],
-      [4, 'Contoh: Jadwal libur', 'HRD', 'Info', '']];
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 6 }, { wch: 48 }, { wch: 20 }, { wch: 14 }, { wch: 44 }];
+      ['No.', 'Topik Bahasan', 'PIC', 'Status', 'Target Date', 'Remarks'],
+      [1, 'Contoh: Progres pekerjaan pondasi', 'Nama PIC', 'Closed', new Date(2026, 11, 10), 'Selesai sesuai jadwal'],
+      [2, 'Contoh: Pengiriman material', 'Nama PIC', 'On Progress', new Date(2026, 11, 18), 'Menunggu PO'],
+      [3, 'Contoh: Kebutuhan minggu depan', 'Nama PIC', 'Open', new Date(2026, 11, 24), ''],
+      [4, 'Contoh: Jadwal libur', 'HRD', 'Info', '', '']];
+    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true, dateNF: 'dd-mmm-yyyy' });
+    ws['!cols'] = [{ wch: 6 }, { wch: 48 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 40 }];
     const help = XLSX.utils.aoa_to_sheet([['Petunjuk'], ['1. Isi Agenda di sel B2 (boleh beberapa baris).'], ['2. Isi tabel mulai baris 5. Jangan ubah judul kolom di baris 4.'],
-      ['3. Status yang dikenali: Open, On Progress, Closed, Info (selain itu dianggap Open).'], ['4. Baris dengan Topik Bahasan kosong dilewati.'], ['5. Di BIMA Meet: tab Notulen > Impor dari Excel.']]);
+      ['3. Status yang dikenali: Open, On Progress, Closed, Info (selain itu dianggap Open).'], ['4. Target Date diisi format tanggal Excel (mis. 18-Des-2026 atau 18/12/2026). Boleh dikosongkan.'], ['5. Baris dengan Topik Bahasan kosong dilewati.'], ['6. Di BIMA Meet: tab Notulen > Impor dari Excel.']]);
     help['!cols'] = [{ wch: 80 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'MoM'); XLSX.utils.book_append_sheet(wb, help, 'Petunjuk');
     XLSX.writeFile(wb, 'Template MoM BIMA Meet.xlsx');
@@ -2180,14 +2184,26 @@ function normStatus(v) {
   if (/^(info|informasi)$/.test(t)) return 'Info';
   return 'Open';
 }
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+function normDate(raw, txt) {
+  const p2 = n => String(n).padStart(2, '0'), ymd = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y > 1990 && y < 2200) ? y + '-' + p2(m) + '-' + p2(d) : '';
+  if (raw instanceof Date && !isNaN(raw)) return ymd(raw.getFullYear(), raw.getMonth() + 1, raw.getDate());
+  if (typeof raw === 'number' && raw > 20000 && raw < 80000) { const d = new Date(Math.round((raw - 25569) * 86400000)); return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); }
+  const t = String(txt || raw || '').trim(); if (!t) return '';
+  let m = t.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/); if (m) return ymd(+m[1], +m[2], +m[3]) || t.slice(0, 40);
+  m = t.match(/^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2,4})$/); if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return ymd(y, +m[2], +m[1]) || t.slice(0, 40); }
+  m = t.match(/^(\d{1,2})[-\/. ]([a-z]{3})[a-z]*[-\/. ,]+(\d{2,4})$/i); if (m && MON[m[2].toLowerCase()]) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return ymd(y, MON[m[2].toLowerCase()], +m[1]) || t.slice(0, 40); }
+  return t.slice(0, 40);
+}
 function parseMomSheet(wb) {
   const name = wb.SheetNames.find(n => /mom|notulen|minutes/i.test(n)) || wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false });
+  const raws = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true });
   const hi = rows.findIndex(r => r.some(c => /topik/i.test(String(c))));
   if (hi < 0) throw new Error('Kolom "Topik Bahasan" tidak ditemukan. Pakai template Excel dari BIMA Meet.');
   const head = rows[hi].map(c => String(c).trim().toLowerCase());
   const col = re => head.findIndex(h => re.test(h));
-  const cT = col(/topik/), cP = col(/^pic|penanggung/), cS = col(/status/), cR = col(/remark|keterangan|catatan/);
+  const cT = col(/topik/), cP = col(/^pic|penanggung/), cS = col(/status/), cR = col(/remark|keterangan|catatan/), cD = col(/target|due|deadline|tenggat|tanggal|tgl/);
   let agenda = '';
   for (let i = 0; i < hi; i++) {
     const r = rows[i], k = r.findIndex(c => /^agenda\b/i.test(String(c).trim()));
@@ -2197,7 +2213,7 @@ function parseMomSheet(wb) {
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i], topic = String(r[cT] || '').trim();
     if (!topic) continue;
-    items.push({ topic: topic.slice(0, 1000), pic: cP >= 0 ? String(r[cP] || '').trim().slice(0, 80) : '', status: cS >= 0 ? normStatus(r[cS]) : 'Open', remarks: cR >= 0 ? String(r[cR] || '').trim().slice(0, 1000) : '' });
+    items.push({ topic: topic.slice(0, 1000), pic: cP >= 0 ? String(r[cP] || '').trim().slice(0, 80) : '', status: cS >= 0 ? normStatus(r[cS]) : 'Open', target: cD >= 0 ? normDate((raws[i] || [])[cD], r[cD]) : '', remarks: cR >= 0 ? String(r[cR] || '').trim().slice(0, 1000) : '' });
     if (items.length >= 100) break;
   }
   return { agenda, items, sheet: name };
@@ -2209,7 +2225,7 @@ $('#momFile').onchange = async e => {
   if (f.size > 5 * 1048576) { toast('File terlalu besar (maks. 5 MB).'); return; }
   try {
     await ensureXlsx();
-    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
     const res = parseMomSheet(wb);
     if (!res.items.length && !res.agenda) throw new Error('Tidak ada isi yang bisa diimpor.');
     const has = S.notes.items.some(x => (x.topic || '').trim());
@@ -2325,9 +2341,9 @@ async function exportMom() {
     // ---------- hasil pembahasan
     sec('Hasil Pembahasan');
     const ST = { 'Open': { f: [253, 231, 225], t: [184, 60, 22] }, 'On Progress': { f: [255, 244, 214], t: [138, 90, 0] }, 'Closed': { f: [225, 245, 232], t: [30, 122, 62] }, 'Info': { f: [225, 236, 250], t: [30, 78, 140] } };
-    doc.autoTable({ ...tbl, startY: y + 1, head: [['No.', 'Topik Bahasan', 'PIC', 'Status', 'Remarks']],
-      body: items.length ? items.map((x, i) => [i + 1, x.topic, x.pic || '-', x.status, x.remarks || '-']) : [['-', 'Belum ada topik bahasan', '-', '-', '-']],
-      columnStyles: { 0: { cellWidth: 11, halign: 'center' }, 1: { cellWidth: 56 }, 2: { cellWidth: 28 }, 3: { cellWidth: 24, halign: 'center', fontStyle: 'bold' } },
+    doc.autoTable({ ...tbl, startY: y + 1, head: [['No.', 'Topik Bahasan', 'PIC', 'Status', 'Target Date', 'Remarks']],
+      body: items.length ? items.map((x, i) => [i + 1, x.topic, x.pic || '-', x.status, fmtTarget(x.target) || '-', x.remarks || '-']) : [['-', 'Belum ada topik bahasan', '-', '-', '-', '-']],
+      columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 50 }, 2: { cellWidth: 26 }, 3: { cellWidth: 23, halign: 'center', fontStyle: 'bold' }, 4: { cellWidth: 23, halign: 'center' } },
       didParseCell: d => { if (d.section === 'body' && d.column.index === 3 && ST[d.cell.raw]) { d.cell.styles.fillColor = ST[d.cell.raw].f; d.cell.styles.textColor = ST[d.cell.raw].t; } } });
     y = doc.lastAutoTable.finalY + 4;
     doc.setFontSize(7.8); doc.setTextColor(...GREY);
