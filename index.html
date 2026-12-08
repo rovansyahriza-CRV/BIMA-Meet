@@ -178,6 +178,12 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .person .who{flex-grow:1;min-width:0}
 .person .who div:first-child{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag-host{font-size:11px;padding:2px 6px;border-radius:4px;background:var(--orsoft);color:#FFB59A}
+.hq{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:#2A2208;border:1px solid #5C4A12;margin-bottom:10px}
+.hq .t1{font-weight:600;color:#FCD34D;font-size:13px}
+.hq-row{display:flex;align-items:center;gap:8px;font-size:13px}
+.hq-row .n{width:22px;height:22px;border-radius:50%;background:var(--amber);color:#1A1206;font-weight:700;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.mini{min-height:30px!important;padding:4px 9px!important;font-size:11.5px!important;border-radius:8px!important}
+.host-tools{display:flex;gap:8px;margin-bottom:10px}
 .sec-t{font-weight:600;margin-bottom:6px}
 .ta{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);line-height:1.5;resize:vertical;outline:none;font-size:14px}
 .act{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:8px;background:var(--card2)}
@@ -426,6 +432,8 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
           <div class="grow" style="min-width:0"><div style="font-weight:600" id="myName"></div><div class="muted small" id="myPhotoInfo">Foto profil tampil saat kamera mati</div>
             <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn primary" type="button" id="bPhoto">Ganti foto</button><button class="btn ghost" type="button" id="bPhotoDel">Hapus foto</button></div></div>
           <input type="file" id="photoInput" accept="image/*" class="hidden"></div></div>
+        <div style="padding:0 16px"><div id="handQueue"></div>
+          <div class="host-tools hidden" id="hostTools"><button class="btn ghost block mini" type="button" id="bMuteAll">Matikan mic semua peserta</button></div></div>
         <div class="scroll" id="peopleList" style="gap:0;padding-top:0"></div><div class="pfoot"><button class="btn ghost" type="button" id="bInvite2">Salin undangan</button></div></div>
 
       <div id="pNotes" class="pbody hidden">
@@ -1305,6 +1313,7 @@ function onData(P, d) {
       P.photo = safeImg(d.photo);
       P.kid = d.kid != null ? String(d.kid) : '';
       P.canEdit = !!d.canEdit;
+      if (d.state && d.state.hand && !P.handAt) P.handAt = Date.now();
       // Orang yang sama masuk ulang (refresh / pindah perangkat): buang sambungan lamanya
       if (P.kid) S.peers.forEach(Q => { if (Q !== P && Q.kid === P.kid && (Q.joinedAt || '') <= (d.joinedAt || '')) removePeer(Q.id, true); });
       P.name = String(d.name || 'Peserta').slice(0, 60); P.joinedAt = d.joinedAt || P.joinedAt; P.state = { ...P.state, ...d.state }; P.hello = true;
@@ -1315,11 +1324,28 @@ function onData(P, d) {
     }
     case 'state': {
       const was = P.state.hand; P.state = { ...P.state, ...d.state };
-      if (!was && P.state.hand) toast(P.name + ' mengangkat tangan');
+      if (!was && P.state.hand) { P.handAt = Date.now(); toast(P.name + ' mengangkat tangan'); }
+      if (!P.state.hand) P.handAt = 0;
       if (!P.state.slides && S.slides && S.slides.from === P.id) S.slides = null;
       renderAll(); break;
     }
     case 'photo': P.photo = safeImg(d.photo); renderAll(); break;
+    case 'mute':
+      if (!P.canEdit) break;
+      if (S.me.mic && MD.realMic) { toggleMic(); toast('Mic Anda dimatikan oleh ' + P.name + '. Nyalakan lagi saat ingin bicara.', 5000); }
+      break;
+    case 'hand-ok':
+      if (!P.canEdit) break;
+      lowerMyHand();
+      modal(`<h3>Giliran Anda bicara</h3><div class="muted">${esc(P.name)} mempersilakan Anda bicara.</div>
+        <div class="row2"><button class="btn ghost" type="button" id="mCancel">Tutup</button>${S.me.mic ? '' : '<button class="btn primary" type="button" id="mMicOn">Nyalakan mic</button>'}</div>`);
+      $('#mCancel').onclick = closeModal;
+      if ($('#mMicOn')) $('#mMicOn').onclick = () => { closeModal(); if (!S.me.mic) toggleMic(); };
+      break;
+    case 'hand-down':
+      if (!P.canEdit) break;
+      if (S.me.hand) { lowerMyHand(); toast(P.name + ' menurunkan tangan Anda.'); }
+      break;
     case 'chat': addChat({ id: d.id, name: String(d.name || '').slice(0, 60), text: String(d.text || '').slice(0, 1000), ts: d.ts }); break;
     case 'history':
       if (S.gotHistory) break; S.gotHistory = true;
@@ -1371,6 +1397,7 @@ function refreshTile(id) {
   paintAvatar(av, me ? S.name : (P.name || '?'), me ? myPhoto() : P.photo);
   el.querySelector('.nm').textContent = name + (hostId() === id ? ' · Host' : '');
   el.querySelector('.hand').classList.toggle('hidden', !st.hand);
+  if (st.hand) { const qi = handQueue().findIndex(x => x.id === id); el.querySelector('.hand').textContent = '✋ ' + (qi + 1); }
   el.querySelector('.mute').classList.toggle('hidden', !!st.mic && (me ? MD.realMic : true));
   let tg = '';
   if (st.share) tg = 'Share layar';
@@ -1459,7 +1486,7 @@ function tickTimer() {
   const s = Math.max(0, Math.floor((Date.now() - new Date(S.startedAt).getTime()) / 1000));
   const p = n => String(n).padStart(2, '0');
   $('#rTimer').textContent = p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
-  if (Math.floor(Date.now() / 1000) % 5 === 0) { refreshTiles(); renderHeader(); }
+  if (Math.floor(Date.now() / 1000) % 5 === 0) { refreshTiles(); renderHeader(); if (handQueue().length) renderHandQueue(); }
 }
 function renderHeader() {
   const total = S.peers.size, ok = [...S.peers.values()].filter(P => P.stream && P.conn && P.conn.open).length;
@@ -1485,7 +1512,36 @@ function renderControls() {
   $('#bHand').classList.toggle('on', S.me.hand); $('#bHand').querySelector('.t').textContent = S.me.hand ? 'Turunkan tangan' : 'Angkat tangan';
   $('#camInfo').textContent = 'Kamera aktif ' + camCount() + ' dari maks. ' + CONFIG.MAX_KAMERA;
 }
+function handQueue() {
+  const q = [];
+  if (S.me.hand) q.push({ id: 'me', name: S.name + ' (Anda)', at: S.me.handAt || 0 });
+  S.peers.forEach(P => { if (P.state.hand) q.push({ id: P.id, name: P.name || 'Peserta', at: P.handAt || 0 }); });
+  return q.sort((a, b) => a.at - b.at);
+}
+const agoText = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'baru saja' : m + ' menit lalu'; };
+function renderHandQueue() {
+  const q = handQueue(), host = !!S.canEdit;
+  $('#hostTools').classList.toggle('hidden', !host || !S.peers.size);
+  $('#handQueue').innerHTML = q.length ? `<div class="hq"><div class="t1">✋ Antrean angkat tangan (${q.length})</div>${q.map((x, i) => `
+      <div class="hq-row"><span class="n">${i + 1}</span><span class="grow">${esc(x.name)} <span class="muted small">· ${esc(agoText(x.at))}</span></span>
+        ${host && x.id !== 'me' ? `<button class="btn primary mini" type="button" data-handok="${esc(x.id)}">Persilakan</button><button class="btn ghost mini" type="button" data-handdown="${esc(x.id)}">Turunkan</button>` : ''}
+        ${x.id === 'me' ? '<button class="btn ghost mini" type="button" data-handme="1">Turunkan</button>' : ''}</div>`).join('')}</div>` : '';
+}
+function sendTo(id, msg) { const P = S.peers.get(id); if (P && P.conn && P.conn.open) { try { P.conn.send(msg); return true; } catch (_) {} } return false; }
+$('#pPeople').addEventListener('click', e => {
+  const ok = e.target.closest('[data-handok]'), dn = e.target.closest('[data-handdown]'), me = e.target.closest('[data-handme]'), mu = e.target.closest('[data-mute]');
+  if (ok && sendTo(ok.dataset.handok, { t: 'hand-ok' })) toast('Anda mempersilakan ' + nameOf(ok.dataset.handok) + ' bicara.');
+  if (dn && sendTo(dn.dataset.handdown, { t: 'hand-down' })) toast('Tangan ' + nameOf(dn.dataset.handdown) + ' diturunkan.');
+  if (me) lowerMyHand();
+  if (mu && sendTo(mu.dataset.mute, { t: 'mute' })) toast('Mic ' + nameOf(mu.dataset.mute) + ' dimatikan.');
+});
+$('#bMuteAll').onclick = () => {
+  let n = 0; S.peers.forEach(P => { if (P.state.mic && sendTo(P.id, { t: 'mute' })) n++; });
+  toast(n ? 'Mic ' + n + ' peserta dimatikan.' : 'Semua mic peserta sudah mati.');
+};
+
 function renderPeople() {
+  renderHandQueue();
   const list = [{ id: 'me', name: S.name + ' (Anda)', nm: S.name, photo: myPhoto(), st: { ...S.me, mic: S.me.mic && MD.realMic } }];
   S.peers.forEach(P => list.push({ id: P.id, name: P.name || 'Menghubungkan…', nm: P.name, photo: P.photo, st: P.state, wait: !P.stream }));
   renderMyProfile();
@@ -1495,7 +1551,8 @@ function renderPeople() {
     if (x.st.cam) s.push('Kamera'); if (x.st.share) s.push('Share layar'); if (x.st.slides) s.push('Presentasi slide'); if (x.st.hand) s.push('Angkat tangan'); if (x.wait) s.push('Menyambung…');
     return `<div class="person"><span class="av-s" style="${avStyle(x.nm, x.photo)}">${avText(x.nm, x.photo)}</span>
       <div class="who"><div>${esc(x.name)}</div><div class="muted small">${esc(s.join(' · '))}</div></div>
-      ${x.id === h ? '<span class="tag-host">Host</span>' : ''}</div>`;
+      ${x.id === h ? '<span class="tag-host">Host</span>' : ''}
+      ${S.canEdit && x.id !== 'me' && x.st.mic ? `<button class="btn ghost mini" type="button" data-mute="${esc(x.id)}" title="Matikan mic ${esc(x.nm || '')}">Matikan mic</button>` : ''}</div>`;
   }).join('');
 }
 
@@ -1583,7 +1640,8 @@ function stopShare() {
   if (MD.screen) { MD.screen.onended = null; MD.screen.stop(); MD.screen = null; }
   S.me.share = false; updateAllCalls(); broadcastState(); renderAll();
 }
-function toggleHand() { S.me.hand = !S.me.hand; broadcastState(); renderAll(); }
+function toggleHand() { S.me.hand = !S.me.hand; S.me.handAt = S.me.hand ? Date.now() : 0; broadcastState(); renderAll(); }
+function lowerMyHand() { if (!S.me.hand) return; S.me.hand = false; S.me.handAt = 0; broadcastState(); renderAll(); }
 
 $('#bMic').onclick = toggleMic;
 $('#bCam').onclick = toggleCam;
