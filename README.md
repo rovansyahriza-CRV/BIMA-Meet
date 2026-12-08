@@ -2,7 +2,7 @@
 
 Aplikasi meeting online internal: video/audio P2P (PeerJS), chat, share layar, Slide Sinkron (PDF), notulen tersinkron, dan daftar hadir otomatis ke Google Sheet.
 
-Login memakai **nama karyawan + PIN Digital Badge** (kolom `DigitalPIN` di `karyawanTbl` Supabase, PIN yang sama dengan halaman badge digital), diverifikasi di sisi server oleh Apps Script lewat RPC `meet_login`. Hak membuat meeting dari kode PIC `MEET`/`ALL` di `paswordTbl`.
+Login memakai **nama karyawan + PIN Digital Badge** (kolom `DigitalPIN` atau `DigitalPin` di `karyawanTbl` Supabase, sama seperti modul Set Lokasi), diverifikasi di sisi server oleh Apps Script lewat RPC `meet_login`. Hak membuat meeting dari kode PIC `MEET`/`ALL` di `paswordTbl`.
 
 **Isi paket**
 
@@ -153,6 +153,6 @@ PIN tidak pernah disimpan di Google Sheet. Pencocokan PIN dilakukan oleh fungsi 
 |---|---|
 | `meet_search_karyawan(p_query, p_host_only)` | Cari nama karyawan aktif yang punya PIN Digital Badge (maks. 8 hasil), beserta tanda boleh membuat meeting. `p_host_only` hanya menampilkan PIC MEET/ALL. Dipanggil langsung dari browser. |
 | `meet_can_host(p_pic)` | `true` kalau kolom PIC berisi token `MEET` atau `ALL` (dipisah koma/titik koma, huruf besar/kecil sama saja). |
-| `meet_login(p_id, p_pin)` | Verifikasi PIN Digital Badge (`DigitalPIN`), kembalikan nama, jabatan, dan hak host. Dipanggil dari Apps Script. |
+| `meet_login(p_id, p_pin)` | Verifikasi PIN Digital Badge (cocok dengan `DigitalPIN` atau `DigitalPin`), kembalikan nama, jabatan, foto badge, dan hak host. Dipanggil dari Apps Script. |
 
 Ketiga fungsi ini fungsi baru khusus BIMA Meet. Fungsi portal Fusion4 yang sudah ada tidak diubah.
