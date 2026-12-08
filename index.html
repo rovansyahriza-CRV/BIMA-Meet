@@ -2327,24 +2327,47 @@ function parseMomSheet(wb) {
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false });
   const raws = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true });
   const r0 = wb.Sheets[name]['!ref'] ? XLSX.utils.decode_range(wb.Sheets[name]['!ref']).s.r : 0;
-  const hi = rows.findIndex(r => r.some(c => /topik/i.test(String(c))));
-  if (hi < 0) throw new Error('Kolom "Topik Bahasan" tidak ditemukan. Pakai template Excel dari BIMA Meet.');
-  const head = rows[hi].map(c => String(c).trim().toLowerCase());
+  const clean = c => String(c == null ? '' : c).replace(/\s+/g, ' ').trim();
+  const key = c => clean(c).toLowerCase().replace(/[:.]+$/, '');
+  // Baris judul tabel: ada kolom topik (Topik Bahasan / Discussion / Pembahasan …) dan kolom PIC atau Status
+  const RT = /^(topik( bahasan)?|bahasan|pembahasan|discussion|discussions|uraian|deskripsi|description|subject matter|item discussed)$/;
+  const hi = rows.findIndex(r => r.some(c => RT.test(key(c))) && r.some(c => /^(pic|status)\b/.test(key(c))));
+  if (hi < 0) throw new Error('Judul kolom tidak ditemukan. Baris judul tabel harus berisi kolom Topik Bahasan (atau Discussion) dan PIC/Status.');
+  const head = rows[hi].map(key);
   const col = re => head.findIndex(h => re.test(h));
-  const cT = col(/topik/), cP = col(/^pic|penanggung/), cS = col(/status/), cR = col(/remark|keterangan|catatan/), cD = col(/target|due|deadline|tenggat|tanggal|tgl/);
+  const cT = col(RT), cN = col(/^(no|nomor|item|#)$/), cP = col(/^(pic|penanggung|action by|action)\b/), cS = col(/^status/),
+    cR = col(/remark|keterangan|catatan|note/), cD = col(/target|due|deadline|tenggat|date needed|tanggal|tgl/);
+  // teks topik = semua sel dari kolom topik sampai sebelum kolom berikutnya (sel gabungan / sub-poin menjorok ikut terbaca)
+  const tEnd = Math.min(...[cP, cS, cR, cD].filter(x => x > cT).concat([Math.max(cT + 1, rows[hi].length)]));
   let agenda = '';
-  for (let i = 0; i < hi; i++) {
-    const r = rows[i], k = r.findIndex(c => /^agenda\b/i.test(String(c).trim()));
-    if (k >= 0) { agenda = r.slice(k + 1).map(c => String(c).trim()).filter(Boolean).join('\n'); break; }
+  for (let i = 0; i < hi && !agenda; i++) {
+    const r = rows[i];
+    for (let k = 0; k < r.length; k++) {
+      const m = /^(agenda|purpose|tujuan|subjek|subject)\s*:?\s*(.*)$/i.exec(clean(r[k]));
+      if (m) { agenda = m[2] || r.slice(k + 1).map(clean).filter(Boolean).join(' '); break; }
+    }
   }
   const items = [];
-  for (let i = hi + 1; i < rows.length; i++) {
-    const r = rows[i], topic = String(r[cT] || '').trim();
-    if (!topic) continue;
-    items.push({ topic: topic.slice(0, 1000), pic: cP >= 0 ? String(r[cP] || '').trim().slice(0, 80) : '', status: cS >= 0 ? normStatus(r[cS]) : 'Open', target: cD >= 0 ? normDate((raws[i] || [])[cD], r[cD]) : '', remarks: cR >= 0 ? String(r[cR] || '').trim().slice(0, 1000) : '', imgs: [], _row: r0 + i });
-    if (items.length >= 100) break;
+  for (let i = hi + 1; i < rows.length && items.length < 100; i++) {
+    const r = rows[i], raw = raws[i] || [];
+    const num = cN >= 0 && cN !== cT ? clean(r[cN]) : '';
+    const text = r.slice(cT, tEnd).map(clean).filter(Boolean).join(' ');
+    const pic = cP >= 0 ? clean(r[cP]).slice(0, 80) : '', st = cS >= 0 ? clean(r[cS]) : '',
+      tg = cD >= 0 ? normDate(raw[cD], r[cD]) : '', rm = cR >= 0 ? clean(r[cR]) : '';
+    if (!num && !text && !pic && !st && !tg && !rm) continue;
+    const last = items[items.length - 1];
+    // baris lanjutan (tanpa nomor, PIC, status, tanggal): disambung ke topik sebelumnya
+    if (last && !num && !pic && !st && !tg) {
+      if (text) last.topic = (last.topic + '\n' + text).slice(0, 1000);
+      if (rm) last.remarks = (last.remarks ? last.remarks + '\n' : '') + rm;
+      continue;
+    }
+    const pre = /[.\-]|[a-z]/i.test(num) ? num + ' ' : '';
+    const topic = (pre + text).trim() || num || (last ? '' : '-');
+    if (!topic) { if (last) { last.pic = last.pic || pic; if (st) last.status = normStatus(st); last.target = last.target || tg; } continue; }
+    items.push({ topic: topic.slice(0, 1000), pic, status: st ? normStatus(st) : (pic ? 'Open' : 'Info'), target: tg, remarks: rm.slice(0, 1000), imgs: [], _row: r0 + i });
   }
-  return { agenda, items, sheet: name, headRow: r0 + hi };
+  return { agenda: agenda.slice(0, 1000), items, sheet: name, headRow: r0 + hi };
 }
 $('#bMomTpl').onclick = downloadMomTemplate;
 $('#mvPaper').addEventListener('click', e => { const v = e.target.closest('[data-view]'); if (v) showImage(v.dataset.view); });
@@ -2355,7 +2378,7 @@ $('#momFile').onchange = async e => {
   try {
     await ensureXlsx();
     const buf = await f.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    const wb = XLSX.read(buf, { type: 'array' });
     const res = parseMomSheet(wb);
     // gambar: ikut topik yang barisnya paling dekat di atas gambar (gambar di atas judul tabel, mis. logo, diabaikan)
     const px = /\.xlsx$/i.test(f.name) ? xlsxImages(buf, res.sheet) : { imgs: [], charts: 0, skipped: 0 };
