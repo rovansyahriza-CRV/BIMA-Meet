@@ -34,14 +34,15 @@ const CFG = {
   TURN_API_URL: ''
 };
 
-const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ITEMS: 'Pembahasan', SIGN: 'TandaTangan', PROFIL: 'Profil' };
+const SH = { MEETING: 'Meeting', HADIR: 'Kehadiran', NOTULEN: 'Notulen', ITEMS: 'Pembahasan', SIGN: 'TandaTangan', PROFIL: 'Profil', LAMP: 'Lampiran' };
 const STATUS_ITEM = ['Open', 'On Progress', 'Closed', 'Info'];
 
 const HEAD = {
   Meeting:    ['Kode Room', 'Judul', 'Host', 'ID Host', 'Jadwal Mulai', 'Durasi (menit)', 'Agenda', 'Maks Peserta', 'Status', 'Dibuat', 'Dimulai', 'Selesai'],
   Kehadiran:  ['ID', 'Kode Room', 'ID Karyawan', 'Nama', 'Peer ID', 'Masuk', 'Keluar', 'Durasi (menit)', 'Terakhir Aktif', 'Jabatan', 'Hak MoM'],
   Notulen:    ['Kode Room', 'Judul', 'Tanggal', 'Agenda', 'Catatan', 'Disimpan Oleh', 'Disimpan Pada', 'Status', 'Versi', 'MoM Hash', 'Difinalisasi Oleh', 'Difinalisasi Pada'],
-  Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Target Date', 'Remarks', 'Disimpan Pada'],
+  Pembahasan: ['Kode Room', 'No', 'Topik Bahasan', 'PIC', 'Status', 'Target Date', 'Remarks', 'Disimpan Pada', 'Lampiran'],
+  Lampiran:   ['ID File', 'Kode Room', 'Nama File', 'Ukuran (KB)', 'Lebar', 'Tinggi', 'Diunggah Oleh', 'Waktu'],
   Profil:     ['ID Karyawan', 'Nama', 'Foto', 'Diubah'],
   TandaTangan: ['Kode Verifikasi', 'Kode Room', 'Judul', 'ID Karyawan', 'Nama', 'Jabatan', 'Waktu', 'MoM Hash', 'Versi']
 };
@@ -61,6 +62,7 @@ function setup() {
   saveTurnProps_();
   migrateMeetingSheet_();
   migrateItemsSheet_();
+  imgRoot_(); // memicu izin Google Drive untuk lampiran gambar
   Object.keys(HEAD).forEach(function (name) {
     const sh = sheet_(name);
     // pastikan baris judul sesuai versi terbaru
@@ -124,6 +126,9 @@ function doPost(e) {
   const fn = ACTIONS[req.action];
   if (!fn) return json_({ ok: false, error: 'Aksi tidak dikenal' });
 
+  if (NO_LOCK[req.action]) {
+    try { return json_(fn(req)); } catch (err) { return json_({ ok: false, error: String((err && err.message) || err) }); }
+  }
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
@@ -153,8 +158,55 @@ const ACTIONS = {
   signMom: signMom_,
   verifySign: verifySign_,
   setPhoto: setPhoto_,
-  endMeeting: endMeeting_
+  endMeeting: endMeeting_,
+  uploadImage: uploadImage_,
+  getImages: getImages_
 };
+// Aksi yang tidak perlu mengantre kunci script (tidak mengubah data sheet yang dibaca bersamaan)
+const NO_LOCK = { uploadImage: true, getImages: true };
+
+/* ---------- Lampiran gambar MoM (disimpan di Google Drive, daftar di sheet Lampiran) ---------- */
+function imgRoot_() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('IMG_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (_) {} }
+  const f = DriveApp.createFolder('BIMA Meet - Lampiran MoM');
+  p.setProperty('IMG_FOLDER_ID', f.getId());
+  return f;
+}
+
+function uploadImage_(r) {
+  const a = findAttend_(r.attendId);
+  requireEditor_(a);
+  const room = String(a.row[H.CODE]);
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(r.data || ''));
+  if (!m) throw new Error('Format gambar tidak valid');
+  if (m[1].length > 2000000) throw new Error('Gambar terlalu besar');
+  const root = imgRoot_();
+  const it = root.getFoldersByName(room);
+  const folder = it.hasNext() ? it.next() : root.createFolder(room);
+  const name = clean_(r.name, 80).replace(/[^\w .()-]/g, '') || 'gambar';
+  const bytes = Utilities.base64Decode(m[1]);
+  const file = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name.replace(/\.\w+$/, '') + '.jpg'));
+  const w = Math.round(Number(r.w)) || 0, h = Math.round(Number(r.h)) || 0;
+  sheet_(SH.LAMP).appendRow([file.getId(), room, name, Math.round(bytes.length / 1024), w, h, a.row[H.NAME], new Date()]);
+  return { ok: true, id: file.getId(), w: w, h: h };
+}
+
+function getImages_(r) {
+  const a = findAttend_(r.attendId);
+  const room = norm_(a.row[H.CODE]);
+  const want = (Array.isArray(r.ids) ? r.ids : []).slice(0, 8).map(String);
+  // hanya file yang terdaftar untuk room ini yang boleh dibaca
+  const allowed = {};
+  sheet_(SH.LAMP).getDataRange().getValues().slice(1).forEach(function (x) { if (norm_(x[1]) === room) allowed[String(x[0])] = true; });
+  const out = {};
+  want.forEach(function (id) {
+    if (!allowed[id]) return;
+    try { out[id] = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes()); } catch (_) {}
+  });
+  return { ok: true, images: out };
+}
 
 /* ============ AKSI ============ */
 
@@ -376,7 +428,7 @@ function writeNotes_(m, r, by) {
     if (norm_(iVals[i][0]) === norm_(m.code)) iSh.deleteRow(i + 1);
   }
   const items = cleanItems_(r.items).map(function (x, i) {
-    return [m.code, i + 1, x.topic, x.pic, x.status, x.target, x.remarks, now];
+    return [m.code, i + 1, x.topic, x.pic, x.status, x.target, x.remarks, now, x.imgs.map(function (g) { return g.id + '|' + g.w + '|' + g.h; }).join(',')];
   });
   if (items.length) iSh.getRange(iSh.getLastRow() + 1, 1, items.length, items[0].length).setValues(items);
 
@@ -468,7 +520,7 @@ function momState_(code) {
   const items = sheet_(SH.ITEMS).getDataRange().getValues().slice(1)
     .filter(function (x) { return norm_(x[0]) === norm_(code); })
     .sort(function (a, b) { return Number(a[1]) - Number(b[1]); })
-    .map(function (x) { return { topic: String(x[2] || ''), pic: String(x[3] || ''), status: String(x[4] || 'Open'), target: dateStr_(x[5]), remarks: String(x[6] || '') }; });
+    .map(function (x) { return { topic: String(x[2] || ''), pic: String(x[3] || ''), status: String(x[4] || 'Open'), target: dateStr_(x[5]), remarks: String(x[6] || ''), imgs: parseImgs_(x[8]) }; });
   const sigs = sheet_(SH.SIGN).getDataRange().getValues().slice(1)
     .filter(function (x) { return norm_(x[T.ROOM]) === norm_(code) && row[N.HASH] && x[T.HASH] === row[N.HASH]; })
     .map(function (x) { return { code: x[T.CODE], karyawanId: x[T.KID], name: x[T.NAME], jabatan: x[T.JAB], signedAt: iso_(x[T.AT]) }; });
@@ -484,7 +536,7 @@ function momContent_(m, r) {
   return {
     room: m.code, title: m.title,
     agenda: clean_(r.agenda, 5000),
-    items: cleanItems_(r.items).map(function (x) { return [x.topic, x.pic, x.status, x.target, x.remarks]; })
+    items: cleanItems_(r.items).map(function (x) { return [x.topic, x.pic, x.status, x.target, x.remarks].concat(x.imgs.length ? [x.imgs.map(function (g) { return g.id; })] : []); })
   };
 }
 
@@ -494,12 +546,21 @@ function dateStr_(v) {
   return clean_(v, 40);
 }
 
+function cleanImgs_(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 30)
+    .filter(function (g) { return g && /^[\w-]{10,80}$/.test(String(g.id)); })
+    .map(function (g) { return { id: String(g.id), w: Math.round(Number(g.w)) || 0, h: Math.round(Number(g.h)) || 0 }; });
+}
+function parseImgs_(v) {
+  return cleanImgs_(String(v || '').split(',').filter(String).map(function (t) { const p = t.split('|'); return { id: p[0], w: p[1], h: p[2] }; }));
+}
+
 function cleanItems_(list) {
   return (Array.isArray(list) ? list : []).slice(0, 100)
     .filter(function (x) { return x && clean_(x.topic, 1000); })
     .map(function (x) {
       const st = STATUS_ITEM.indexOf(String(x.status)) >= 0 ? String(x.status) : 'Open';
-      return { topic: clean_(x.topic, 1000), pic: clean_(x.pic, 80), status: st, target: dateStr_(x.target), remarks: clean_(x.remarks, 1000) };
+      return { topic: clean_(x.topic, 1000), pic: clean_(x.pic, 80), status: st, target: dateStr_(x.target), remarks: clean_(x.remarks, 1000), imgs: cleanImgs_(x.imgs) };
     });
 }
 
