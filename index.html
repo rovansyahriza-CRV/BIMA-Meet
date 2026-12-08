@@ -210,6 +210,35 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
 .ctl.leave{background:var(--red);border-color:var(--red);color:#fff}
 .ctl.mob{display:none}
 
+/* tampilan notulen bersama */
+.mom-view{position:fixed;top:0;left:0;right:0;bottom:72px;z-index:35;background:rgba(10,10,11,.96);display:flex;flex-direction:column}
+.mom-view.owner{top:61px;right:360px;bottom:72px;background:#0E0E10;border-right:1px solid var(--line)}
+.mom-view.big{top:0!important;right:0!important;bottom:0!important;z-index:60}
+.mv-bar{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--card)}
+.mv-t{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-bar .btn{min-height:38px;padding:7px 14px;font-size:13px}
+.mv-scroll{flex-grow:1;overflow:auto;padding:24px 16px}
+.mv-paper{max-width:900px;margin:0 auto;background:#fff;color:#1F1F1F;border-radius:8px;padding:34px 40px;box-shadow:0 10px 40px rgba(0,0,0,.45);font-size:14px;line-height:1.5}
+.mv-paper h2{margin:0;font-size:22px;letter-spacing:.02em}
+.mv-paper .mv-sub{color:#6B6B6B;margin-top:2px}
+.mv-paper .mv-hr{height:3px;background:#E95225;margin:14px 0 16px;border-radius:2px}
+.mv-paper .mv-meta{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;font-size:13px}
+.mv-paper .mv-meta span:nth-child(odd){color:#6B6B6B}
+.mv-paper h3{color:#E95225;font-size:15px;margin:20px 0 8px}
+.mv-paper .mv-draft{display:inline-block;margin-top:10px;padding:5px 10px;border-radius:6px;background:#FFEDD5;color:#9A3412;font-weight:700;font-size:12px}
+.mv-paper .mv-final{background:#E1F5E8;color:#1E7A3E}
+.mv-paper table{width:100%;border-collapse:collapse;font-size:13px}
+.mv-paper th{background:#2F3136;color:#fff;text-align:left;padding:8px;border-bottom:3px solid #E95225}
+.mv-paper td{padding:8px;border:1px solid #D4D4D8;vertical-align:top}
+.mv-paper tr:nth-child(even) td{background:#F4F4F5}
+.mv-paper td.no{text-align:center;width:40px}
+.mv-paper .st{display:inline-block;padding:2px 8px;border-radius:5px;font-weight:700;font-size:12px}
+.mv-paper .st-Open{background:#FDE7E1;color:#B83C16}.mv-paper .st-On{background:#FFF4D6;color:#8A5A00}.mv-paper .st-Closed{background:#E1F5E8;color:#1E7A3E}.mv-paper .st-Info{background:#E1ECFA;color:#1E4E8C}
+.mv-paper .mv-agenda{white-space:pre-wrap}
+.mv-paper .mv-flash{animation:mvFlash 1.2s ease-out}
+@keyframes mvFlash{0%{background:#FFF4D6}100%{background:transparent}}
+@media (max-width:900px){.mom-view.owner{top:0;right:0}.mv-paper{padding:20px 16px}}
+
 /* indikator pembicara */
 .talk{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#14361F;color:#4ADE80;font-size:13px;font-weight:600;max-width:min(520px,60vw);overflow:hidden}
 .talk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -384,6 +413,7 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
           <button id="lGrid" class="pill2 on" type="button">Galeri</button>
           <button id="lSpeaker" class="pill2" type="button">Fokus pembicara</button>
         </div>
+        <button id="bMomReopen" class="pill2 on hidden" type="button">Lihat notulen yang dibagikan</button>
         <div id="talkLabel" class="talk hidden" aria-live="polite"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg><span></span></div>
         <div class="grow"></div>
         <div class="muted small" id="camInfo"></div>
@@ -439,6 +469,11 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
       <div id="pNotes" class="pbody hidden">
         <div class="scroll">
           <div id="momBox" class="mom-box"></div>
+          <div id="momTools" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+            <button class="btn ghost block" type="button" id="bMomShow">Tampilkan notulen ke semua peserta</button>
+            <div class="row2"><button class="btn ghost" type="button" id="bMomImport">Impor dari Excel</button><button class="btn ghost" type="button" id="bMomTpl">Unduh template Excel</button></div>
+            <input type="file" id="momFile" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden">
+          </div>
           <div class="muted small" id="notesBy">Semua peserta bisa mengedit · tersinkron otomatis</div>
           <div><div class="sec-t"><label for="nAgenda">Agenda</label></div><textarea id="nAgenda" class="ta" rows="3" placeholder="1. …"></textarea></div>
           <div>
@@ -465,6 +500,12 @@ table.att td{padding:7px 4px;border-top:1px solid #232326}
     </aside>
   </div>
 
+  <div id="momView" class="mom-view hidden" role="region" aria-label="Tampilan notulen bersama">
+    <div class="mv-bar"><div class="grow" style="min-width:0"><div class="mv-t" id="mvTitle"></div><div class="muted small" id="mvSub"></div></div>
+      <button class="btn ghost" type="button" id="mvFull">Layar penuh</button>
+      <button class="btn primary" type="button" id="mvClose">Tutup</button></div>
+    <div class="mv-scroll"><div class="mv-paper" id="mvPaper"></div></div>
+  </div>
   <div id="talkFloat" class="talk talk-float hidden" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg><span></span></div>
   <footer class="controls">
     <button class="ctl" id="bMic" type="button"></button>
@@ -1259,6 +1300,7 @@ function removePeer(id, silent) {
   P.audio.srcObject = null; P.audio.remove();
   const t = document.getElementById('tile-' + id); if (t) t.remove();
   if (S.slides && S.slides.from === id) S.slides = null;
+  if (S.momShow && S.momShow.from === id) { S.momShow = null; renderMomView(); }
   if (!silent && P.name && !S.left) sysMsg(P.name + ' keluar dari meeting');
   renderAll();
 }
@@ -1320,6 +1362,7 @@ function onData(P, d) {
       if (first && P.joinedAt > S.joinedAt) sysMsg(P.name + ' bergabung');
       if (first && P.joinedAt > S.joinedAt && isHostMe()) P.conn.send({ t: 'history', chats: S.chats.slice(-50), notes: S.notes });
       if (first && S.me.slides && S.slides && S.slides.from === 'me') sendSlidesTo(P);
+      if (first && S.momShow && S.momShow.owner) P.conn.send({ t: 'mom-show', on: true });
       renderAll(); break;
     }
     case 'state': {
@@ -1330,6 +1373,11 @@ function onData(P, d) {
       renderAll(); break;
     }
     case 'photo': P.photo = safeImg(d.photo); renderAll(); break;
+    case 'mom-show':
+      if (!P.canEdit) break;
+      if (d.on) { S.momShow = { on: true, by: P.name, owner: false, from: P.id }; S.momViewClosed = false; toast(P.name + ' menampilkan notulen untuk direview.'); }
+      else if (S.momShow && S.momShow.from === P.id) { S.momShow = null; }
+      renderMomView(); break;
     case 'mute':
       if (!P.canEdit) break;
       if (S.me.mic && MD.realMic) { toggleMic(); toast('Mic Anda dimatikan oleh ' + P.name + '. Nyalakan lagi saat ingin bicara.', 5000); }
@@ -1746,7 +1794,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goSlide(1); }
   if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goSlide(-1); }
 });
-window.addEventListener('resize', () => { clearTimeout(window._rs); window._rs = setTimeout(renderSlide, 150); });
+window.addEventListener('resize', () => { clearTimeout(window._rs); window._rs = setTimeout(() => { renderSlide(); if (S.momShow) { lastMvHtml = ''; renderMomView(); } }, 150); });
 
 /* ---------- layar penuh presentasi ---------- */
 let fsIdleT = 0;
@@ -1870,7 +1918,7 @@ let notesTimer = 0;
 const momFinal = () => !!(S.mom && S.mom.status === 'Final');
 function notesChanged() {
   if (momFinal() || !S.canEdit) return;
-  S.notes.by = S.name; S.notes.ts = Date.now(); renderNotesBy();
+  S.notes.by = S.name; S.notes.ts = Date.now(); renderNotesBy(); renderMomView();
   clearTimeout(notesTimer); notesTimer = setTimeout(() => broadcast({ t: 'notes', notes: S.notes }), 400);
 }
 function renderNotesBy() {
@@ -1884,7 +1932,7 @@ function applyNotes(n) {
   S.notes = { agenda: String(n.agenda || ''), items: cleanItemsArr(n.items), by: String(n.by || ''), ts: Number(n.ts) || 0 };
   if (document.activeElement !== $('#nAgenda')) $('#nAgenda').value = S.notes.agenda;
   if (!$('#actList').contains(document.activeElement)) renderActions();
-  renderNotesBy();
+  renderNotesBy(); renderMomView();
 }
 function renderActions() {
   const a = S.notes.items;
@@ -1979,7 +2027,7 @@ function applyMom(mom, fromName) {
       const last = mom.signatures[mom.signatures.length - 1]; if (last) toast(last.name + ' menandatangani MoM');
     }
   } else if (wasFinal && fromName) toast(fromName + ' membuka revisi MoM. Tanda tangan sebelumnya perlu diulang setelah final.', 5000);
-  renderMom();
+  renderMom(); renderMomView();
 }
 function renderMom() {
   const box = $('#momBox'); if (!box || !S.mom) return;
@@ -1990,6 +2038,8 @@ function renderMom() {
   $$('#actList input, #actList textarea, #actList select, #actList button').forEach(x => x.disabled = locked);
   $('#bAddAct').disabled = locked; $('#bSaveNotes').disabled = locked;
   $('#bAddAct').classList.toggle('hidden', !S.canEdit); $('#bSaveNotes').classList.toggle('hidden', !S.canEdit);
+  $('#momTools').classList.toggle('hidden', !S.canEdit);
+  $('#bMomImport').disabled = final; $('#bMomTpl').disabled = false;
   renderNotesBy();
   box.classList.toggle('final', final);
   if (!final) {
@@ -2054,6 +2104,132 @@ async function reviseMom() {
     catch (e) { closeModal(); toast(e.message); }
   };
 }
+
+/* ---------- tampilan notulen bersama (review sebelum final) ---------- */
+S.momShow = null; S.momViewClosed = false;
+function momShowStart() {
+  if (!S.canEdit) return;
+  S.momShow = { on: true, by: S.name, owner: true }; S.momViewClosed = false;
+  broadcast({ t: 'mom-show', on: true });
+  renderMomView(); toast('Notulen ditampilkan ke semua peserta.');
+}
+function momShowStop(silent) {
+  if (S.momShow && S.momShow.owner) broadcast({ t: 'mom-show', on: false });
+  S.momShow = null; renderMomView();
+  if (!silent) toast('Tampilan notulen dihentikan.');
+}
+$('#bMomShow').onclick = () => (S.momShow && S.momShow.owner) ? momShowStop() : momShowStart();
+$('#mvClose').onclick = () => { if (S.momShow && S.momShow.owner) momShowStop(); else { S.momViewClosed = true; renderMomView(); } };
+$('#bMomReopen').onclick = () => { S.momViewClosed = false; renderMomView(); };
+$('#mvFull').onclick = () => { $('#momView').classList.toggle('big'); $('#mvFull').textContent = $('#momView').classList.contains('big') ? 'Kecilkan' : 'Layar penuh'; renderMomView(); };
+let lastMvHtml = '';
+function renderMomView() {
+  const v = $('#momView'), sh = S.momShow && S.momShow.on;
+  const show = !!sh && S.inRoom && !(S.momViewClosed && !S.momShow.owner);
+  v.classList.toggle('hidden', !show);
+  v.classList.toggle('owner', !!(sh && S.momShow.owner));
+  $('#bMomReopen').classList.toggle('hidden', !(sh && S.momViewClosed && !S.momShow.owner));
+  $('#bMomShow').textContent = (sh && S.momShow.owner) ? 'Hentikan tampilan notulen' : 'Tampilkan notulen ke semua peserta';
+  $('#bMomShow').classList.toggle('danger', !!(sh && S.momShow.owner));
+  if (!show) return;
+  const ctl = document.querySelector('#room .controls'); if (ctl && !v.classList.contains('big')) v.style.bottom = ctl.offsetHeight + 'px';
+  const own = S.momShow.owner && !v.classList.contains('big') && window.innerWidth > 900;
+  v.style.right = own ? Math.ceil($('#panel').getBoundingClientRect().width) + 'px' : '';
+  v.style.top = own ? Math.ceil(document.querySelector('#room .topbar').getBoundingClientRect().height) + 'px' : '';
+  const final = momFinal(), n = S.notes, items = (n.items || []).filter(x => (x.topic || '').trim() || x.pic || x.remarks);
+  $('#mvTitle').textContent = 'Review Notulen · ' + S.title;
+  $('#mvSub').textContent = (S.momShow.owner ? 'Anda menampilkan notulen ke semua peserta · edit di panel kanan, perubahan langsung terlihat' : 'Dibagikan oleh ' + S.momShow.by + ' · ter-update otomatis saat notulen diedit');
+  $('#mvClose').textContent = S.momShow.owner ? 'Hentikan tampilan' : 'Tutup';
+  const html = `<h2>MINUTES OF MEETING</h2><div class="mv-sub">${esc(S.title)}</div>
+    <span class="mv-draft ${final ? 'mv-final' : ''}">${final ? 'FINAL · versi ' + esc(S.mom.version) : 'DRAFT · untuk direview, belum final'}</span>
+    <div class="mv-hr"></div>
+    <div class="mv-meta"><span>Subjek</span><b>${esc(S.title)}</b><span>Hari / Tanggal</span><span>${esc(fmtDate(S.startedAt))}</span><span>Kode room</span><span>${esc(S.room)}</span><span>Host</span><span>${esc(nameOf(hostId()))}</span></div>
+    <h3>Agenda</h3><div class="mv-agenda">${esc((n.agenda || '').trim() || '-')}</div>
+    <h3>Hasil Pembahasan</h3>
+    <table><thead><tr><th style="text-align:center">No.</th><th>Topik Bahasan</th><th>PIC</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
+    ${items.length ? items.map((x, i) => `<tr><td class="no">${i + 1}</td><td>${esc(x.topic)}</td><td>${esc(x.pic || '-')}</td><td><span class="st st-${esc(x.status.split(' ')[0])}">${esc(x.status)}</span></td><td>${esc(x.remarks || '-')}</td></tr>`).join('') : '<tr><td colspan="5" style="color:#6B6B6B">Belum ada topik bahasan.</td></tr>'}
+    </tbody></table>`;
+  if (html !== lastMvHtml) { $('#mvPaper').innerHTML = html; lastMvHtml = html; }
+}
+
+/* ---------- impor MoM dari Excel ---------- */
+let xlsxLoad = null;
+const ensureXlsx = () => { if (window.XLSX) return Promise.resolve(); if (!xlsxLoad) xlsxLoad = loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); return xlsxLoad; };
+async function downloadMomTemplate() {
+  try {
+    await ensureXlsx();
+    const aoa = [['MINUTES OF MEETING — Template BIMA Meet'], ['Agenda', '1. Progres pekerjaan\n2. Kebutuhan material\n3. Kendala & tindak lanjut'], [],
+      ['No.', 'Topik Bahasan', 'PIC', 'Status', 'Remarks'],
+      [1, 'Contoh: Progres pekerjaan pondasi', 'Nama PIC', 'Closed', 'Selesai sesuai jadwal'],
+      [2, 'Contoh: Pengiriman material', 'Nama PIC', 'On Progress', 'Target: tanggal …'],
+      [3, 'Contoh: Kebutuhan minggu depan', 'Nama PIC', 'Open', ''],
+      [4, 'Contoh: Jadwal libur', 'HRD', 'Info', '']];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 6 }, { wch: 48 }, { wch: 20 }, { wch: 14 }, { wch: 44 }];
+    const help = XLSX.utils.aoa_to_sheet([['Petunjuk'], ['1. Isi Agenda di sel B2 (boleh beberapa baris).'], ['2. Isi tabel mulai baris 5. Jangan ubah judul kolom di baris 4.'],
+      ['3. Status yang dikenali: Open, On Progress, Closed, Info (selain itu dianggap Open).'], ['4. Baris dengan Topik Bahasan kosong dilewati.'], ['5. Di BIMA Meet: tab Notulen > Impor dari Excel.']]);
+    help['!cols'] = [{ wch: 80 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'MoM'); XLSX.utils.book_append_sheet(wb, help, 'Petunjuk');
+    XLSX.writeFile(wb, 'Template MoM BIMA Meet.xlsx');
+  } catch (e) { toast('Gagal membuat template: ' + e.message); }
+}
+function normStatus(v) {
+  const t = String(v || '').trim().toLowerCase();
+  if (/^(closed?|selesai|done|ok)$/.test(t)) return 'Closed';
+  if (/progress|proses|berjalan|ongoing/.test(t)) return 'On Progress';
+  if (/^(info|informasi)$/.test(t)) return 'Info';
+  return 'Open';
+}
+function parseMomSheet(wb) {
+  const name = wb.SheetNames.find(n => /mom|notulen|minutes/i.test(n)) || wb.SheetNames[0];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false });
+  const hi = rows.findIndex(r => r.some(c => /topik/i.test(String(c))));
+  if (hi < 0) throw new Error('Kolom "Topik Bahasan" tidak ditemukan. Pakai template Excel dari BIMA Meet.');
+  const head = rows[hi].map(c => String(c).trim().toLowerCase());
+  const col = re => head.findIndex(h => re.test(h));
+  const cT = col(/topik/), cP = col(/^pic|penanggung/), cS = col(/status/), cR = col(/remark|keterangan|catatan/);
+  let agenda = '';
+  for (let i = 0; i < hi; i++) {
+    const r = rows[i], k = r.findIndex(c => /^agenda\b/i.test(String(c).trim()));
+    if (k >= 0) { agenda = r.slice(k + 1).map(c => String(c).trim()).filter(Boolean).join('\n'); break; }
+  }
+  const items = [];
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i], topic = String(r[cT] || '').trim();
+    if (!topic) continue;
+    items.push({ topic: topic.slice(0, 1000), pic: cP >= 0 ? String(r[cP] || '').trim().slice(0, 80) : '', status: cS >= 0 ? normStatus(r[cS]) : 'Open', remarks: cR >= 0 ? String(r[cR] || '').trim().slice(0, 1000) : '' });
+    if (items.length >= 100) break;
+  }
+  return { agenda, items, sheet: name };
+}
+$('#bMomTpl').onclick = downloadMomTemplate;
+$('#bMomImport').onclick = () => { if (momFinal()) { toast('MoM sudah final. Klik Revisi MoM dulu untuk mengubah.'); return; } $('#momFile').value = ''; $('#momFile').click(); };
+$('#momFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 5 * 1048576) { toast('File terlalu besar (maks. 5 MB).'); return; }
+  try {
+    await ensureXlsx();
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const res = parseMomSheet(wb);
+    if (!res.items.length && !res.agenda) throw new Error('Tidak ada isi yang bisa diimpor.');
+    const has = S.notes.items.some(x => (x.topic || '').trim());
+    modal(`<h3>Impor MoM dari Excel</h3>
+      <div class="meet-card"><b>${esc(f.name)}</b><span class="muted small">Sheet "${esc(res.sheet)}" · ${res.items.length} topik bahasan${res.agenda ? ' · agenda ditemukan' : ''}</span></div>
+      <div class="muted small" style="line-height:1.6">${res.items.slice(0, 4).map((x, i) => (i + 1) + '. ' + esc(x.topic) + ' <b>(' + esc(x.status) + ')</b>').join('<br>')}${res.items.length > 4 ? '<br>…' : ''}</div>
+      ${has ? '<div class="muted small">Notulen sudah berisi topik. Pilih ganti semua atau tambahkan di bawahnya.</div>' : ''}
+      <div class="row2"><button class="btn ghost" type="button" id="mCancel">Batal</button>${has ? '<button class="btn ghost" type="button" id="mAppend">Tambahkan</button>' : ''}<button class="btn primary" type="button" id="mReplace">${has ? 'Ganti semua' : 'Impor'}</button></div>`);
+    $('#mCancel').onclick = closeModal;
+    const apply = replace => {
+      closeModal();
+      S.notes.items = replace ? res.items : S.notes.items.filter(x => (x.topic || '').trim()).concat(res.items);
+      if (res.agenda && (replace || !S.notes.agenda.trim())) { S.notes.agenda = res.agenda; $('#nAgenda').value = res.agenda; }
+      renderActions(); notesChanged(); renderMomView();
+      toast(res.items.length + ' topik bahasan diimpor. Silakan review, lalu finalisasi.');
+    };
+    $('#mReplace').onclick = () => apply(true);
+    if ($('#mAppend')) $('#mAppend').onclick = () => apply(false);
+  } catch (err) { toast('Impor gagal: ' + err.message, 6000); }
+};
 
 /* ---------- PDF ---------- */
 let pdfLibs = null;
@@ -2259,6 +2435,7 @@ async function leaveRoom({ endedBy, ended }) {
   if (!endedBy && !ended) api('leave', { attendId }).catch(() => {});
   $('#grid').innerHTML = ''; $('#chatList').innerHTML = '<div class="sys">Pesan hanya terlihat oleh peserta yang sedang di room.</div>';
   S.chats = []; S.unread = 0; renderUnread(); S.gotHistory = false; S.mom = null;
+  if (S.momShow && S.momShow.owner) broadcast({ t: 'mom-show', on: false }); S.momShow = null; renderMomView();
   $('#room').classList.add('hidden'); $('#ended').classList.remove('hidden');
   $('#endTitle').textContent = endedBy || ended ? 'Meeting telah diakhiri' : 'Anda telah keluar dari meeting';
   $('#endText').textContent = endedBy && endedBy !== 'host' ? 'Meeting diakhiri oleh ' + endedBy + '.' : (ended ? 'Daftar hadir dan notulen sudah tersimpan.' : S.title);
